@@ -29,9 +29,15 @@ const STATES = {
     '#cs=fc&c=40,5,11,14,256',
     '#cs=pfp&c=40,5,11,14,256',
     '#x=0.74,2,2,0.8,1&w=5,1,1,2,1',
+    '#q=28',
+    '#s=fc&q=52&x=0.9,3,3,2,2',
     '#s=bgs',
     '#s=bgs&ow=1&x=1,2,2,2,2',
     '#s=wbgs&x=0.74,2,2,0.8,1&w=5,1,1,2,1',
+    '#s=wbgs&q=28&x=0.74,2,2,0.8,1&w=5,1,1,2,1',
+    '#cs=bgs',
+    '#cs=wbgs&c=40,5,14,12,256&g=2,12,3,4,5,2048,1,1,2,2,2',
+    '#q=52&cs=bgs&c=48,6,14,12,16&g=1,10,0,3,8,311296,3,3,3,3,3,6',
   ],
   'stateful.html': [
     '',
@@ -188,7 +194,9 @@ async function openPage(browser, origin, url) {
 }
 
 // Read until two reads 250 ms apart agree; the pages render in animation frames and timers.
+// A BGS-CC candidate of your own first waits for its security check.
 async function readSettled(page, regions) {
+  await page.waitForFunction(() => !document.querySelector('.custom-status.pending'), null, { timeout: 120000 });
   let last = '';
   for (let i = 0; i < 60; i++) {
     const now = JSON.stringify(await page.evaluate(readPage, { regions, maxRows: MAX_ROWS }));

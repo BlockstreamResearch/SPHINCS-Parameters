@@ -38,6 +38,12 @@
       </div>
       <div class="seg" id="scheme-controls"></div>
 
+      <h2 class="section-title">Signature budget</h2>
+      <div class="control">
+        <label for="budget-slider"><span class="name">q<sub>s</sub></span> <span class="val-text" id="budget-val"></span></label>
+        <input type="range" id="budget-slider" min="0" max="0" step="1" value="0">
+      </div>
+
       <h2 class="section-title">Winternitz parameter</h2>
       <label class="mode-toggle">
         <input type="checkbox" id="optw-toggle"> <span>include non-standard (w = 32/64/128)</span>
@@ -103,8 +109,8 @@
         <div class="custom-inputs" id="custom-inputs">
           <div class="field"><label for="cust-h">h</label><input type="number" id="cust-h" value="63" min="1" step="1"></div>
           <div class="field"><label for="cust-d">d</label><input type="number" id="cust-d" value="7" min="1" step="1"></div>
-          <div class="field"><label for="cust-k">k</label><input type="number" id="cust-k" value="14" min="1" step="1"></div>
-          <div class="field"><label for="cust-a">a</label><input type="number" id="cust-a" value="12" min="1" step="1"></div>
+          <div class="field" data-part="fors"><label for="cust-k">k</label><input type="number" id="cust-k" value="14" min="1" step="1"></div>
+          <div class="field" data-part="fors"><label for="cust-a">a</label><input type="number" id="cust-a" value="12" min="1" step="1"></div>
           <div class="field"><label for="cust-w">w</label><select id="cust-w">
             <optgroup label="SLH-DSA-compatible">
               <option value="2">2</option>
@@ -118,6 +124,13 @@
               <option value="128">128</option>
             </optgroup>
           </select></div>
+          <div class="field" data-part="bgs" hidden><label for="cust-K">K</label><input type="number" id="cust-K" value="1" min="1" step="1"></div>
+          <div class="field" data-part="bgs" hidden><label for="cust-r">r</label><input type="number" id="cust-r" value="10" min="2" step="1"></div>
+          <div class="field" data-part="bgs" hidden><label for="cust-b">b</label><input type="number" id="cust-b" value="0" min="0" step="1"></div>
+          <div class="field" data-part="bgs" hidden><label for="cust-u">u</label><input type="number" id="cust-u" value="3" min="0" step="1"></div>
+          <div class="field wide" data-part="bgs" hidden><label for="cust-c">c</label><input type="text" id="cust-c" value="3 3 3 3 3 6" inputmode="numeric" autocomplete="off" spellcheck="false"></div>
+          <div class="field" data-part="bgs" hidden><label for="cust-E">E</label><input type="number" id="cust-E" value="8" min="0" step="1"></div>
+          <div class="field wide" data-part="bgs" hidden><label for="cust-delta">Δ</label><input type="number" id="cust-delta" value="311296" min="1" max="4294967296" step="1"></div>
         </div>
         <div id="custom-status"></div>
         <div id="custom-result"></div>

@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
-"""Searches the BGS-CC parameter sets for the explorer and writes q40_fts.csv.
+"""Searches the BGS-CC parameter sets of a signature budget for the explorer.
 
-    python3 third_party/bgs_cc/search_fts.py <bgs-cc checkout> [--jobs N]
+    python3 scripts/bgs_cc_search.py [--budget Q] [--jobs N]
 
-It needs numpy and a checkout of bgs-cc (https://github.com/nekomelisa/bgs-cc), whose
-bench/params.py and bench/search.py give the coverage bound, the code family and the solved
-threshold. The region is that of the bgs-cc search: codes c = (first, middle x (L - 1), last)
-with capacities 0 to 4 and L up to 8, then the neighbours of the codes that matter; K up to 8,
-r up to 64, u up to 12, b up to 16, h from 20 to 72; delta the largest threshold, of three set
-bits, that keeps the bound at 2^-128.002.
+It writes bgs_cc/q<Q>_fts.csv, the parameter sets with the hypertrees under which they are
+candidates, and bgs_cc/q<Q>_fts.json, what was searched. Q is the log2 of the signatures; the
+default is the budget of parameters.json. It needs numpy and nothing outside this repository:
+the sizes and costs are those of tests/model.py, and the coverage bound of the paper (Ren and
+Yu, ePrint 2026/2502, eqs. (21) to (31)) is evaluated here in floats, on the exact local table
+of tests/model.py. docs/bgs_cc.md says what the files rest on.
 
-What differs from bgs-cc's own frontier is what is kept:
+The region: codes c = (first, middle x (L - 1), last) with capacities 0 to 4 and L up to 8,
+then the neighbours of the codes that matter, one step in one capacity away; K up to 8, r up
+to 64, u up to 12, b up to 16; h from 20 to 72 at 2^40, moved along with the budget and never
+above 72. delta is the largest threshold, of at most three set bits, that keeps the bound at
+2^-128.002 and the failure of the counter search over all signatures at 2^-64.
 
 1. Per code, every (K, r, u, b, h) with such a delta, below the size bound under the smallest
    hypertree and within the signing cap. Of the sets with the same height and size, those that
@@ -23,58 +27,184 @@ What differs from bgs-cc's own frontier is what is kept:
    verification; SigGen and rho count as equal within --grain. A smaller size with a smaller
    rho is also a smaller SigVer, so SigVer needs no pass of its own.
 
-q40_fts.csv holds the sets of the candidates of step 2, each with its hypertrees as d/w per
-scheme; q40_fts.json says what was searched. The sets of step 1 stay beside them in
-q40_fts_store.npz (not in git), with the codes already done, so a run that stops can be
-started again, and step 2 can be repeated with --frontier-only. A run on a finished store
-goes one round of neighbours further. The tables of the codes are cached in
-<checkout>/bench/results/q40_cache.sqlite, as by bgs-cc. The first 14,000 codes took about
-five hours on a laptop.
+The sets of step 1 stay in bgs_cc/q<Q>_fts_store.npz (not in git), with the codes already
+done, so a run that stops can be started again, and step 2 can be repeated with
+--frontier-only. A run on a finished store goes one round of neighbours further. The local
+tables of the codes are cached in bgs_cc/tables.sqlite (not in git); they do not depend on the
+budget. A budget took 10 to 30 minutes on a laptop once the tables were there, and the tables
+of the first 14,000 codes about four hours.
 """
 import argparse
 import csv
+import itertools
 import json
 import math
 import multiprocessing
 import os
 import sqlite3
-import subprocess
 import sys
 import time
+from functools import lru_cache
 
 for _name in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS'):
     os.environ.setdefault(_name, '1')    # one thread per worker: the workers are the parallelism
 
 import numpy as np  # noqa: E402
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(HERE))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tests'))
 import model as M  # noqa: E402
 
-Q_S_LOG2 = M.PARAMETERS['bgs_cc']['q_s_log2']
+OUT = os.path.join(ROOT, os.path.dirname(M.bgs_path()))    # bgs_cc/
+Q_S_LOG2 = M.PARAMETERS['bgs_cc']['q_s_log2']    # --budget replaces it, in the workers too
 LAMBDA = M.PARAMETERS['security_bits']
 MAX_SIZE = M.PARAMETERS['stateless']['grid']['max_size']
-GRAIN = 0.01    # step 1: signing and verification closer than this count as equal
 # R, the authentication path and two layers of 16 chains: the smallest hypertree of the grid
 MIN_HYPERTREE = lambda h: M.N * (1 + h + 2 * 16)   # noqa: E731
 
-P = SR = None   # bgs-cc's bench/params.py and bench/search.py
+# The region and the tolerances
+R_MAX, U_MAX, B_MAX = 64, 12, 16
+H_REGION, REGION_Q, H_MAX = (20, 72), 40, 72    # the heights at 2^40; none above 72 at any budget
+Q_MAX = 160     # signatures at one instance that are summed; more of them fall under eq. (31)
+M_CUT = 24      # the local table is exact up to this many signatures at a tree, and 1 above
+MARGIN = 0.002  # cover bits asked for above the target, so that a rigorous evaluation agrees
+EXHAUSTION_BITS = 64    # the counter search fails over all signatures with at most 2^-this, eq. (20)
+GRAIN = 0.01    # step 1: signing and verification closer than this count as equal
+PAIR_SECONDS = 2.2e-6   # time of a local table per (codeword, subset) pair, to leave out slow codes
 
 
-def load_bgs_cc(path):
-    global P, SR
-    bench = os.path.join(path, 'bench')
-    if not os.path.exists(os.path.join(bench, 'search.py')):
-        raise SystemExit(f'{path} is not a checkout of bgs-cc: bench/search.py is missing')
-    sys.path.insert(0, bench)
-    import params
-    import search
-    P, SR = params, search
+def set_budget(q_s_log2):
+    global Q_S_LOG2
+    Q_S_LOG2 = q_s_log2
+
+
+def heights_searched():
+    """The hypertree heights of the region, moved along with the budget."""
+    shift = Q_S_LOG2 - REGION_Q
+    return np.arange(max(1, H_REGION[0] + shift), min(H_MAX, H_REGION[1] + shift) + 1)
+
+
+# The codes
+
+def code_family(lmax, cmax):
+    """The codes (c, E) with c = (first, middle x (L - 1), last)."""
+    for L in range(1, lmax + 1):
+        for first, middle, last in itertools.product(range(cmax + 1), repeat=3):
+            if L > 1 or middle == 0:
+                c = (first,) + (middle,) * (L - 1) + (last,)
+                for E in range(sum(c) + 1):
+                    yield c, E
+
+
+def code_neighbours(c, E):
+    """The codes one step in one capacity away."""
+    for j in range(len(c)):
+        for step in (-1, 1):
+            if 0 <= c[j] + step <= 255:
+                yield c[:j] + (c[j] + step,) + c[j + 1:], E
+
+
+def table_seconds(c, E, limit):
+    """The estimated time of the code's local table. None for a code that is left out: it
+    has no codeword, its only codeword leaves capacities unused, or its table takes too long."""
+    words = M.bgs_code_size(c, E)
+    if words == 0 or (words == 1 and sum(c)):
+        return None
+    seconds = words * 2**len(c) * PAIR_SECONDS
+    return seconds if seconds <= limit else None
+
+
+# The coverage bound, in floats (docs/model.md, BGS-CC security)
+
+@lru_cache(maxsize=None)
+def binomial(den):
+    """rows[n][j] = Pr[Bin(n, 1/den) = j] for n and j up to Q_MAX."""
+    p = 1 / den
+    rows = np.zeros((Q_MAX + 1, Q_MAX + 1))
+    rows[0, 0] = 1.0
+    for n in range(1, Q_MAX + 1):
+        rows[n, 0] = rows[n - 1, 0] * (1 - p)
+        rows[n, 1:] = rows[n - 1, 1:] * (1 - p) + rows[n - 1, :-1] * p
+    return rows
+
+
+def local_table(c, E):
+    """f[m][v] of eqs. (21) to (24), exact up to M_CUT signatures at the owner tree."""
+    return np.array(M._bgs_local(list(c), E, M_CUT))
+
+
+def cover_curves(f, L):
+    """C[r][u][q], Lemma 1: the probability that the openings of a target are covered at an
+    instance that q signatures use, for every r and u of the region."""
+    at_leaf = binomial(2**L)                     # of n signatures at an owner, those at one leaf
+    at_first = np.stack([binomial(2**u) for u in range(U_MAX + 1)])   # ... at one first owner
+    # of j signatures at the target's owner, v are at its leaf and the layer is covered
+    covered = at_leaf.copy()
+    covered[:, 0] = 0.0
+    covered[1:M_CUT + 1, 1:M_CUT + 1] *= f[1:, 1:]
+    C = np.zeros((R_MAX + 1, U_MAX + 1, Q_MAX + 1))
+    for q in range(1, Q_MAX + 1):
+        # step[j][j2], eq. (25): the layer is covered and j2 signatures reach the next owner
+        step = np.zeros((q + 1, q + 1))
+        for j in range(1, q + 1):
+            step[j] = np.convolve(covered[j, :j + 1], at_leaf[q - j, :q - j + 1])
+        reach = np.ones(q + 1)
+        reach[0] = 0.0
+        for r in range(1, R_MAX + 1):
+            reach = step @ reach
+            C[r, :, q] = at_first[:, q, :q + 1] @ reach
+    return C
+
+
+@lru_cache(maxsize=None)
+def instance_load(q_s_log2):
+    """load[x][q] = Pr[Bin(2^q_s_log2, 2^-x) = q], the signatures at one of 2^x instances, and
+    tail[x], the bound of eq. (31) on more than Q_MAX of them, for x up to H_MAX + B_MAX."""
+    q_s = 2**q_s_log2
+    assert q_s > Q_MAX + 1
+    ln2 = math.log(2)
+    log_falling = np.concatenate(([0.0], np.cumsum([math.log(q_s - i) for i in range(Q_MAX + 1)])))
+    log_factorial = [math.lgamma(q + 1) for q in range(Q_MAX + 2)]
+    load = np.zeros((H_MAX + B_MAX + 1, Q_MAX + 1))
+    tail = np.ones(H_MAX + B_MAX + 1)
+    for x in range(1, H_MAX + B_MAX + 1):
+        log_miss = math.log1p(-(2.0**-x))
+        for q in range(Q_MAX + 1):
+            load[x, q] = math.exp(log_falling[q] - log_factorial[q] - x * q * ln2
+                                  + (q_s - q) * log_miss)
+        tail[x] = math.exp(min(0.0, log_falling[Q_MAX + 1] - log_factorial[Q_MAX + 1]
+                               - x * (Q_MAX + 1) * ln2))
+    return load, tail
+
+
+def three_bits(d):
+    """Each entry with all but its three highest set bits cleared."""
+    d = d.astype(np.int64)
+    kept = np.zeros_like(d)
+    for _ in range(3):
+        # the shift in int64 on both sides: numpy 1 would otherwise shift in 32 bits
+        exponent = np.maximum(np.frexp(d.astype(float))[1] - 1, 0).astype(np.int64)
+        top = np.where(d > 0, np.ones_like(d) << exponent, 0)
+        kept |= top
+        d ^= top
+    return kept
+
+
+def solve_delta(raw, eta):
+    """Per entry the largest usable delta, 0 where there is none, and the acceptance
+    probability tau of that delta. raw is the bound divided by tau, eta the share of the
+    codeword choices in the power of two above them."""
+    with np.errstate(divide='ignore', over='ignore'):
+        d = np.minimum(2.0**32, np.floor(2.0**(32 - LAMBDA - MARGIN) / (raw * eta)))
+    d = three_bits(d)
+    tau = d * eta / 2.0**32
+    # eq. (20): all 2^32 counters fail for one of the signatures
+    fail_bits = -(Q_S_LOG2 + 2.0**32 * np.log1p(-np.minimum(tau, 0.5)) / math.log(2))
+    return np.where((d >= 1) & (fail_bits >= EXHAUSTION_BITS), d, 0), tau
 
 
 def buckets(x, grain=GRAIN):
-    """Steps of `grain` on a log scale, as bgs-cc compares signing and verification."""
+    """Steps of `grain` on a log scale."""
     return np.floor(np.log(x) / math.log1p(grain)).astype(np.int64)
 
 
@@ -103,19 +233,18 @@ def code_sets(task):
     are (K, r, u, b, h, delta), the floats (size, signing, verification, cover bits), the
     counts the (K, r, u, b, h) looked at and those with a delta and within the bounds."""
     c, E, blob, (sign_cap, kmax) = task
-    n, m_cut = M.N, P.M_CUT
-    L = len(c) - 1
-    f = np.frombuffer(blob).reshape(m_cut + 1, m_cut + 1) if blob else SR.f_table(c, E, m_cut)
-    C = SR.curves(f, L, m_cut)
-    W, tail = SR.outer(Q_S_LOG2)
-    N, t = P.code_size(list(c), E), 2**L
+    n, L = M.N, len(c) - 1
+    f = np.frombuffer(blob).reshape(M_CUT + 1, M_CUT + 1) if blob else local_table(c, E)
+    C = cover_curves(f, L)
+    W, tail = instance_load(Q_S_LOG2)
+    N, t = M.bgs_code_size(c, E), 2**L
     J = t * (c[L] + 3) + sum(2**(d + 1) * c[d] for d in range(L)) - 1
     per_layer = E + sum(c[:L]) + L + 1           # verification calls of a layer, eq. (19)
-    rr, uu = np.arange(SR.R_MAX + 1)[:, None], np.arange(SR.U_MAX + 1)[None, :]
+    rr, uu = np.arange(R_MAX + 1)[:, None], np.arange(U_MAX + 1)[None, :]
     G0 = (2.0**uu + (rr - 1) * t) * J + 2.0**uu  # one bucket of one coordinate, eq. (15), plus 1
     out_i, out_f, counts = [], [], [0, 0]
-    heights = np.arange(SR.X_LO, 73)
-    cells = (SR.R_MAX - 1) * (SR.U_MAX + 1) * len(heights)       # (r, u, h) per K and b
+    heights = heights_searched()
+    cells = (R_MAX - 1) * (U_MAX + 1) * len(heights)             # (r, u, h) per K and b
 
     def emit(K, r, u, b, h, delta, tau, raw, ell_n, eta):
         ok = (h >= heights[0]) & (h <= heights[-1])
@@ -136,16 +265,16 @@ def code_sets(task):
 
     def code_bits(K):
         """Per r: ceil(log2 N^(r K)), and eta, the share of the codeword choices in 2^that."""
-        powers = [N ** (r * K) for r in range(SR.R_MAX + 1)]
+        powers = [N ** (r * K) for r in range(R_MAX + 1)]
         bits = [(x - 1).bit_length() for x in powers]
         return np.array(bits), np.array([x / 2**e for x, e in zip(powers, bits)])
 
-    bs = np.arange(SR.B_MAX + 1)
+    bs = np.arange(B_MAX + 1)
     with np.errstate(divide='ignore', over='ignore', invalid='ignore'):
         # K = 1: the bound sees h and b only as h + b
         ell_n, eta = code_bits(1)
         raw = C @ W.T + tail
-        delta, tau = SR.solve_delta(raw, eta[:, None, None], LAMBDA, Q_S_LOG2, P.RELIABILITY_BITS)
+        delta, tau = solve_delta(raw, eta[:, None, None])
         delta[:2] = 0                            # r >= 2
         r, u, x = np.nonzero(delta)
         for b in bs:
@@ -153,15 +282,18 @@ def code_sets(task):
             emit(1, r, u, np.full(len(r), b), x - b, delta[r, u, x], tau[r, u, x], raw[r, u, x],
                  ell_n, eta)
         # K > 1: the buckets thin each coordinate, eq. (27); the K coordinates share the address
-        for K in range(2, kmax + 1):
+        thinned, power = {}, {}                  # per b: C over the buckets of one coordinate,
+        for K in range(2, kmax + 1):             # and its K-th power, built up as K grows
             ell_n, eta = code_bits(K)
-            for b in bs:
+            for b in bs.tolist():
                 if K * 2.0**b * G0[2, 0] > sign_cap:
-                    break
+                    break                        # a b that is past the cap stays past it for larger K
                 counts[0] += cells
-                raw = (C @ SR.pmf_matrix(2**int(b)).T)**K @ W[heights].T + tail[heights]
-                delta, tau = SR.solve_delta(raw, eta[:, None, None], LAMBDA, Q_S_LOG2,
-                                            P.RELIABILITY_BITS)
+                if b not in thinned:
+                    thinned[b] = power[b] = C @ binomial(2**b).T
+                power[b] = power[b] * thinned[b]
+                raw = power[b] @ W[heights].T + tail[heights]
+                delta, tau = solve_delta(raw, eta[:, None, None])
                 delta[:2] = 0
                 r, u, hi = np.nonzero(delta)
                 emit(K, r, u, np.full(len(r), b), heights[hi], delta[r, u, hi], tau[r, u, hi],
@@ -233,6 +365,34 @@ class Store:
         os.replace(tmp, self.path)
 
 
+def unbeaten(size, sign, rho, keygen, grain):
+    """Indices of the candidates that no other matches or beats in size, KeyGen, SigGen and
+    rho together. SigGen and rho are compared in steps of `grain`; of the candidates in the
+    same step of both and with the same KeyGen, the smallest stands for all."""
+    if not len(size):
+        return np.zeros(0, np.int64)
+    s, v = buckets(sign, grain), buckets(rho, grain)
+    s, v = s - s.min(), v - v.min()
+    level = np.unique(keygen, return_inverse=True)[1].ravel()
+    order = np.lexsort((size, v, s, level))
+    ls, ss, vs = level[order], s[order], v[order]
+    stands = order[np.r_[True, (ls[1:] != ls[:-1]) | (ss[1:] != ss[:-1]) | (vs[1:] != vs[:-1])]]
+    # best[i][j]: the smallest size at SigGen step below i and rho step below j, over the
+    # KeyGen levels gone through so far
+    best = np.full((s.max() + 2, v.max() + 2), np.inf)
+    keep = []
+    for lv in np.unique(level[stands]):          # from the cheapest KeyGen up
+        sel = stands[level[stands] == lv]
+        i, j = s[sel] + 1, v[sel] + 1
+        here = best.copy()
+        here[i, j] = np.minimum(here[i, j], size[sel])
+        here = np.minimum.accumulate(np.minimum.accumulate(here, axis=0), axis=1)
+        keep.append(sel[(size[sel] < best[i, j]) & (size[sel] < here[i - 1, j])
+                        & (size[sel] < here[i, j - 1])])
+        best = here
+    return np.concatenate(keep)
+
+
 def frontier(store, grain):
     """Step 2. Returns the indices of the sets that some hypertree of the grid turns into a
     candidate nothing beats, and those candidates per scheme as (set, d, w). Candidates are
@@ -240,50 +400,45 @@ def frontier(store, grain):
     h, size, sign, verify = store.I[:, 4], store.F[:, 0], store.F[:, 1], store.F[:, 2]
     rows_at = {int(x): np.flatnonzero(h == x) for x in np.unique(h)}
     keep, candidates = np.zeros(len(h), bool), {}
-    step1, SR.GRAIN = SR.GRAIN, grain            # SR.pareto compares in steps of SR.GRAIN
-    try:
-        for scheme in M.BGS_SCHEMES:
-            found = set()
-            for w in M.bgs_w(scheme):
-                trees = [(t, M.hypertree_metrics(*t)) for t in M.bgs_hypertrees(scheme, rows_at)
-                         if t[2] == w]
-                # with the average verification, then with the worst case where it differs
-                worst = any(m['sv'] != m['sv_worst'] for _, m in trees)
-                for sv in ('sv', 'sv_worst') if worst else ('sv',):
-                    parts = []
-                    for (hh, d, _, _), m in trees:
-                        rows = rows_at[hh]
-                        total = size[rows] + m['size']
-                        rows, total = rows[total < MAX_SIZE], total[total < MAX_SIZE]
-                        if not len(rows):
-                            continue
-                        sg, rho = sign[rows] + m['sg'], (verify[rows] + m[sv]) / total
-                        # of a (SigGen, rho) cell, SR.pareto takes the smallest only
-                        cell = buckets(sg, grain) * 2**20 + buckets(rho, grain) + 2**19
-                        order = np.lexsort((total, cell))
-                        pick = order[np.r_[True, cell[order][1:] != cell[order][:-1]]]
-                        parts.append((rows[pick], np.full(len(pick), d), total[pick], sg[pick],
-                                      np.full(len(pick), float(m['kg'])), rho[pick]))
-                    if not parts:
+    for scheme in M.BGS_SCHEMES:
+        found = set()
+        for w in M.bgs_w(scheme):
+            trees = [(t, M.hypertree_metrics(*t)) for t in M.bgs_hypertrees(scheme, rows_at)
+                     if t[2] == w]
+            # with the average verification, then with the worst case where it differs
+            worst = any(m['sv'] != m['sv_worst'] for _, m in trees)
+            for sv in ('sv', 'sv_worst') if worst else ('sv',):
+                parts = []
+                for (hh, d, _, _), m in trees:
+                    rows = rows_at[hh]
+                    total = size[rows] + m['size']
+                    rows, total = rows[total < MAX_SIZE], total[total < MAX_SIZE]
+                    if not len(rows):
                         continue
-                    rows, d, total, sg, kg, rho = (np.concatenate(x) for x in zip(*parts))
-                    best = SR.pareto(total, sg, rho, kg)
-                    keep[rows[best]] = True
-                    found.update((int(row), int(dd), w) for row, dd in zip(rows[best], d[best]))
-            candidates[scheme] = sorted(found)
-    finally:
-        SR.GRAIN = step1
+                    sg, rho = sign[rows] + m['sg'], (verify[rows] + m[sv]) / total
+                    # under one hypertree, the smallest of each (SigGen, rho) step is enough
+                    cell = buckets(sg, grain) * 2**20 + buckets(rho, grain) + 2**19
+                    order = np.lexsort((total, cell))
+                    pick = order[np.r_[True, cell[order][1:] != cell[order][:-1]]]
+                    parts.append((rows[pick], np.full(len(pick), d), total[pick], sg[pick],
+                                  np.full(len(pick), float(m['kg'])), rho[pick]))
+                if not parts:
+                    continue
+                rows, d, total, sg, kg, rho = (np.concatenate(x) for x in zip(*parts))
+                best = unbeaten(total, sg, rho, kg, grain)
+                keep[rows[best]] = True
+                found.update((int(row), int(dd), w) for row, dd in zip(rows[best], d[best]))
+        candidates[scheme] = sorted(found)
     return np.flatnonzero(keep), candidates
 
 
 def open_ends(store, rows):
     """Codes of the family and neighbours of the frontier's codes that are not in the store:
     those whose table is over the time limit, and those another run would search."""
-    family = set(SR.family(store.family['lmax'], store.family['cmax']))
-    near = {nb for k in set(store.owner[rows].tolist()) for nb in SR.neighbours(*store.codes[k])}
-    costs = [SR.usable(*code, store.family['max_code_seconds'])
-             for code in (family | near) - store.done
-             if P.code_size(list(code[0]), code[1]) > 1]
+    family = set(code_family(store.family['lmax'], store.family['cmax']))
+    near = {nb for k in set(store.owner[rows].tolist()) for nb in code_neighbours(*store.codes[k])}
+    costs = [table_seconds(*code, store.family['max_code_seconds'])
+             for code in (family | near) - store.done if M.bgs_code_size(*code) > 1]
     return sum(cost is None for cost in costs), sum(cost is not None for cost in costs)
 
 
@@ -312,17 +467,10 @@ def write_csv(store, rows, candidates, path):
             writer.writerow([h, K, L, r, b, u, ' '.join(map(str, c)), E, delta, bits] + per_scheme)
 
 
-def checkout_commit(path):
-    try:
-        return subprocess.run(['git', '-C', path, 'rev-parse', 'HEAD'], capture_output=True,
-                              text=True, check=True).stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
-        return None
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument('bgs_cc', help='a checkout of bgs-cc')
+    ap.add_argument('--budget', type=int, default=Q_S_LOG2,
+                    help='log2 of the signatures to search for (default: that of parameters.json)')
     ap.add_argument('--jobs', type=int, default=os.cpu_count())
     ap.add_argument('--sign-cap', type=float, default=27,
                     help='log2 of the compressions a few-time signature may take to sign')
@@ -332,20 +480,21 @@ def main():
     ap.add_argument('--refine', type=int, default=1,
                     help='rounds of neighbours of the codes that matter, in this run')
     ap.add_argument('--max-code-seconds', type=float, default=60,
-                    help='skip codes whose table takes longer')
+                    help='leave out codes whose table is estimated to take longer')
     ap.add_argument('--grain', type=float, default=GRAIN,
                     help='step 2: SigGen and rho closer than this count as equal')
     ap.add_argument('--codes', type=int,
                     help='stop each round after this many codes, cheapest first (a trial run)')
     ap.add_argument('--frontier-only', action='store_true', help='repeat step 2 from the stored sets')
-    ap.add_argument('--store', default=os.path.join(HERE, f'q{Q_S_LOG2}_fts_store.npz'),
-                    help='the sets of step 1')
-    ap.add_argument('--out', default=os.path.join(HERE, f'q{Q_S_LOG2}_fts.csv'))
+    ap.add_argument('--store', help='the sets of step 1 (default: bgs_cc/q<budget>_fts_store.npz)')
+    ap.add_argument('--tables', default=os.path.join(OUT, 'tables.sqlite'),
+                    help='the cache of the local tables')
+    ap.add_argument('--out', help='default: bgs_cc/q<budget>_fts.csv')
     args = ap.parse_args()
+    args.store = args.store or os.path.join(OUT, f'q{args.budget}_fts_store.npz')
+    args.out = args.out or os.path.join(OUT, f'q{args.budget}_fts.csv')
 
-    load_bgs_cc(args.bgs_cc)
-    results = os.path.join(args.bgs_cc, 'bench', 'results')
-    os.makedirs(results, exist_ok=True)
+    set_budget(args.budget)
     region = {'sign_cap': args.sign_cap, 'kmax': args.kmax, 'max_size': MAX_SIZE,
               'q_s_log2': Q_S_LOG2, 'security_bits': LAMBDA}
     store = Store(args.store, None if args.frontier_only else region)
@@ -363,12 +512,12 @@ def main():
     if args.frontier_only:
         rows, candidates = step2('stored sets')
     else:
-        db = sqlite3.connect(os.path.join(results, f'q{Q_S_LOG2}_cache.sqlite'))
+        db = sqlite3.connect(args.tables)
         db.execute('CREATE TABLE IF NOT EXISTS f (key TEXT PRIMARY KEY, data BLOB)')
         cached = dict(db.execute('SELECT key, data FROM f'))
 
         def cache_key(c, E):
-            return f"{','.join(map(str, c))}|{E}|{P.M_CUT}"
+            return f"{','.join(map(str, c))}|{E}|{M_CUT}"
 
         def tasks(codes):                        # runs in a thread of the pool
             for c, E in codes:
@@ -378,11 +527,11 @@ def main():
                         'cmax': max(args.cmax, store.family.get('cmax', 0)),
                         'max_code_seconds': args.max_code_seconds,
                         'rounds': store.family.get('rounds', 0)}
-        todo = set(SR.family(store.family['lmax'], store.family['cmax']))
-        # spawn on every system: the workers load bgs-cc themselves
-        with multiprocessing.get_context('spawn').Pool(args.jobs, load_bgs_cc, (args.bgs_cc,)) as pool:
+        todo = set(code_family(store.family['lmax'], store.family['cmax']))
+        # spawn on every system: the workers take the budget when they start
+        with multiprocessing.get_context('spawn').Pool(args.jobs, set_budget, (args.budget,)) as pool:
             for rnd in range(args.refine + 1):
-                costs = {code: SR.usable(*code, args.max_code_seconds) for code in todo}
+                costs = {code: table_seconds(*code, args.max_code_seconds) for code in todo}
                 codes = sorted((code for code, cost in costs.items() if cost is not None),
                                key=lambda code: (costs[code], code))
                 if args.codes:
@@ -393,13 +542,13 @@ def main():
                 if codes:
                     new = [code for code in codes if cache_key(*code) not in cached]
                     print(f'round {rnd}: {len(codes):,} codes, {len(new):,} tables to compute (about '
-                          f'{sum(costs[code] for code in new) / 3600:.1f} core hours on an Apple M2)',
-                          flush=True)
+                          f'{sum(costs[code] for code in new) / 3600:.1f} core hours)', flush=True)
                     saved = time.time()
                     for n, (c, E, blob, I, F, counts) in enumerate(
                             pool.imap_unordered(code_sets, tasks(codes)), 1):
                         if blob:
-                            db.execute('INSERT OR REPLACE INTO f VALUES (?, ?)', (cache_key(c, E), blob))
+                            db.execute('INSERT OR REPLACE INTO f VALUES (?, ?)',
+                                       (cache_key(c, E), blob))
                             cached[cache_key(c, E)] = blob
                         store.add(c, E, I, F, counts)
                         if n == len(codes) or (n % 50 == 0 and time.time() - saved > 300):
@@ -413,10 +562,11 @@ def main():
                 store.save()
                 rows, candidates = step2(f'after round {rnd}')
                 todo = {nb for k in set(store.owner[rows].tolist())
-                        for nb in SR.neighbours(*store.codes[k])}
+                        for nb in code_neighbours(*store.codes[k])}
 
     write_csv(store, rows, candidates, args.out)
     too_slow, not_searched = open_ends(store, rows)
+    heights = heights_searched()
     summary = {
         'codes': len(store.done),
         'parameter_sets': store.counts[0],       # (code, K, r, u, b, h) looked at
@@ -426,11 +576,10 @@ def main():
         'candidates': {scheme: len(found) for scheme, found in candidates.items()},
         'too_slow': too_slow,                    # codes left out: the table takes too long
         'not_searched': not_searched,            # codes another run would search
-        'region': dict(store.options, **store.family, r_max=SR.R_MAX, u_max=SR.U_MAX,
-                       b_max=SR.B_MAX, h=[SR.X_LO, 72], m_cut=P.M_CUT),
+        'region': dict(store.options, **store.family, r_max=R_MAX, u_max=U_MAX, b_max=B_MAX,
+                       h=[int(heights[0]), int(heights[-1])], m_cut=M_CUT),
         'grain': [GRAIN, args.grain],
-        'margin_bits': SR.MARGIN,
-        'bgs_cc_commit': checkout_commit(args.bgs_cc),
+        'margin_bits': MARGIN,
     }
     with open(os.path.splitext(args.out)[0] + '.json', 'w') as fh:
         json.dump(summary, fh, indent=1)

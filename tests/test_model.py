@@ -1,6 +1,8 @@
 """tests/model.py against tests/fixtures.json: the WOTS chain counts, SLH-DSA-128s,
 the stateless and stateful parameter sets, the report's variants, and BGS-CC
 against the tables of its paper."""
+import os
+import sys
 from math import floor
 
 import model as M
@@ -101,35 +103,92 @@ def test_bgs_hypertree_with_fors():
         assert got == want, ((scheme, h, d, k, a, w, swn), got, want)
 
 
-def test_bgs_cover_bits():
-    """third_party/bgs_cc: every configuration is at the security target by
-    its own search and comes with hypertrees of the grid, and a sample of the
-    cover bits is re-evaluated here."""
-    rows = M.bgs_fts_rows()
-    assert len(rows) == FIX['bgs_fts_count'], len(rows)
+def bgs_file_rows(q_s_log2):
+    """The configurations of a budget's search after the checks every such file
+    has to pass: each is at the security target by its own search and comes
+    with hypertrees of the grid, and the summary beside the file agrees."""
+    rows = M.bgs_fts_rows(q_s_log2)
     grid = M.PARAMETERS['stateless']['grid']
-    bits = {}
+    seen = set()
     for r in rows:
         assert r['bits'] >= M.PARAMETERS['security_bits'], r
         key = tuple(tuple(r[k]) if k == 'c' else r[k] for k in M.BGS_FTS_FIELDS)
-        assert key not in bits, key
-        bits[key] = r['bits']
+        assert key not in seen, key
+        seen.add(key)
         assert any(r['trees'].values()), r
         for scheme, trees in r['trees'].items():
             assert len(set(trees)) == len(trees), r
             for d, w in trees:
                 assert r['h'] % d == 0 and grid['d'][0] <= d <= grid['d'][1], (r, d)
                 assert w in M.bgs_w(scheme), (r, scheme, w)
-    search = M.bgs_search()
+    search = M.bgs_search(q_s_log2)
     assert search['sets'] == len(rows), search['sets']
     assert search['candidates'] == {scheme: sum(len(r['trees'][scheme]) for r in rows)
                                     for scheme in M.BGS_SCHEMES}, search['candidates']
     assert (search['region']['q_s_log2'], search['region']['security_bits'],
-            search['region']['max_size']) == (M.PARAMETERS['bgs_cc']['q_s_log2'],
-                                              M.PARAMETERS['security_bits'], grid['max_size'])
+            search['region']['max_size']) == (q_s_log2, M.PARAMETERS['security_bits'],
+                                              grid['max_size'])
+    return rows
+
+
+def test_bgs_cover_bits():
+    """bgs_cc/, the search of the default budget: the file's own
+    checks, and a sample of the cover bits re-evaluated here."""
     q_s_log2 = M.PARAMETERS['bgs_cc']['q_s_log2']
+    rows = bgs_file_rows(q_s_log2)
+    assert len(rows) == FIX['bgs_fts_count'], len(rows)
+    bits = {tuple(tuple(r[k]) if k == 'c' else r[k] for k in M.BGS_FTS_FIELDS): r['bits']
+            for r in rows}
     for key, want in FIX['bgs_cover_bits'].items():
         cfg = M.bgs_key(key)
         assert bits[cfg[:6] + (tuple(cfg[6]),) + cfg[7:]] == want, key
         here = M.bgs_cover_bits(*cfg, q_s_log2)
         assert abs(here - want) < 6e-4, (key, here, want)    # the file rounds to 0.001
+
+
+def test_bgs_other_budgets():
+    """The searches of the other budgets, where there are any: the file's own
+    checks, and three configurations of each re-evaluated at its budget."""
+    for q in M.bgs_budgets():
+        if q == M.PARAMETERS['bgs_cc']['q_s_log2']:
+            continue
+        rows = bgs_file_rows(q)
+        # near the target and with a small code, which keeps the test quick
+        near = [r for r in rows
+                if r['bits'] < 129 and M.bgs_code_size(r['c'], r['E']) * 2**len(r['c']) <= 10000]
+        assert near, q
+        for r in near[::max(1, len(near) // 3)][:3]:
+            here = M.bgs_cover_bits(*[r[k] for k in M.BGS_FTS_FIELDS], q)
+            assert abs(here - r['bits']) < 6e-4, (q, r, here)
+
+
+def test_bgs_search():
+    """scripts/bgs_cc_search.py against its files, at the default budget and the two
+    outermost: for the code with the most sets in the file among those with a quick table,
+    once without chains and once with, step 1 of the search finds every set the file has of
+    that code, with the file's delta and cover bits."""
+    try:
+        import numpy  # noqa: F401
+    except ImportError:
+        print('  [skip] numpy is not installed')
+        return
+    sys.path.insert(0, os.path.join(M.ROOT, 'scripts'))
+    import bgs_cc_search as S
+    budgets = M.bgs_budgets()
+    for q in sorted({M.PARAMETERS['bgs_cc']['q_s_log2'], budgets[0], budgets[-1]}):
+        region = M.bgs_search(q)['region']
+        by_code = {}
+        for r in M.bgs_fts_rows(q):
+            by_code.setdefault((tuple(r['c']), r['E']), []).append(r)
+        quick = [code for code in by_code if S.table_seconds(*code, 0.05) is not None]
+        S.set_budget(q)
+        for chains in (False, True):
+            c, E = max((code for code in quick if (code[1] > 0) == chains),
+                       key=lambda code: (len(by_code[code]), code))
+            _, _, _, ints, floats, _ = S.code_sets((c, E, None, (2.0**region['sign_cap'],
+                                                                  region['kmax'])))
+            found = {tuple(int(x) for x in i): round(float(f[3]), 3)
+                     for i, f in zip(ints, floats)}
+            for r in by_code[(c, E)]:
+                key = (r['K'], r['r'], r['u'], r['b'], r['h'], r['delta'])
+                assert found.get(key) == r['bits'], (q, c, E, key, found.get(key), r['bits'])
