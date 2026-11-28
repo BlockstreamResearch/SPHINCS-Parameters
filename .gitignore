@@ -5,8 +5,9 @@ node_modules/
 # Sage's preparsed copy of every script it runs
 *.sage.py
 
-# the sets third_party/bgs_cc/search_fts.py keeps between runs
-third_party/bgs_cc/*.npz
+# what scripts/bgs_cc_search.py keeps between runs: the sets of step 1 and the local tables
+bgs_cc/*.npz
+bgs_cc/tables.sqlite
 
 # make generate
 candidates.csv

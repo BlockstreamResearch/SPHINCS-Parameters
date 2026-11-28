@@ -16,7 +16,7 @@
   "wc_w": [16, 256]
  },
  "bgs_cc": {
-  "fts": "third_party/bgs_cc/q{q}_fts.csv",
+  "fts": "bgs_cc/q{q}_fts.csv",
   "q_s_log2": 40
  },
  "stateful": {

@@ -1,7 +1,7 @@
 // The Stateless Path Explorer: filters the candidate pools of data.json, or of
 // the data-q*.json of another signature budget, by bounds relative to
 // SLH-DSA-128s, ranks what is left by distance, and compares a candidate of
-// your own, of any scheme but the BGS-CC ones.
+// your own.
 'use strict';
 
 // SLH-DSA-compatible Winternitz parameters: log2(w) divides 8, so message
@@ -587,6 +587,41 @@ ${distHTML}
   ring.style.display = 'block';
 }
 
+// The hypertree of a scheme has WOTS+C layers, which have no target sum for w
+// below 16.
+function usesWotsC(scheme) {
+  return scheme in BGS_SCHEMES ? BGS_SCHEMES[scheme] === 'WC' : scheme !== 'SPX';
+}
+
+// What the page computes of a BGS-CC candidate.
+const BGS_MAX = { K: 64, r: 256, b: 32, u: 32, L: 16, cap: 255 };
+
+function belowTarget(bits) {
+  return `Below 128-bit security: ${bits.toFixed(1)} bits at ` +
+    `q<sub>s</sub> = 2<sup>${state.budget}</sup>.`;
+}
+
+// The few-time parameters of a BGS-CC candidate.
+function validateBgs(g, errors) {
+  const isInt = v => Number.isFinite(v) && Math.floor(v) === v;
+  if (!isInt(g.K) || g.K < 1) errors.push('K must be a positive integer.');
+  if (!isInt(g.r) || g.r < 2) errors.push('r must be an integer ≥ 2.');
+  if (!isInt(g.b) || g.b < 0) errors.push('b must be a non-negative integer.');
+  if (!isInt(g.u) || g.u < 0) errors.push('u must be a non-negative integer.');
+  const capacities = g.c.length >= 2 && g.c.every(x => isInt(x) && x >= 0);
+  if (!capacities) errors.push('c must list the capacities c<sub>0</sub> to c<sub>L</sub>, at least two, separated by spaces.');
+  if (!isInt(g.E) || g.E < 0) errors.push('E must be a non-negative integer.');
+  else if (capacities && g.E > g.c.reduce((x, y) => x + y, 0)) errors.push('E must not exceed the sum of c.');
+  if (!isInt(g.delta) || g.delta < 1 || g.delta > Math.pow(2, 32)) errors.push('Δ must be an integer from 1 to 2<sup>32</sup>.');
+  if (!errors.length && (g.K > BGS_MAX.K || g.r > BGS_MAX.r || g.b > BGS_MAX.b || g.u > BGS_MAX.u ||
+                         g.L > BGS_MAX.L || g.c.some(x => x > BGS_MAX.cap))) {
+    errors.push(`BGS-CC is computed for K ≤ ${BGS_MAX.K}, r ≤ ${BGS_MAX.r}, b and u ≤ ${BGS_MAX.b}, ` +
+      `L ≤ ${BGS_MAX.L} and capacities up to ${BGS_MAX.cap}.`);
+  }
+}
+
+// The errors of a candidate and the notes it can have at once; the security of
+// a BGS-CC candidate comes later (bgsSecurityBits).
 function validateCustom(p, scheme) {
   const errors = [];
   const warnings = [];
@@ -594,8 +629,12 @@ function validateCustom(p, scheme) {
 
   if (!isPosInt(p.h)) errors.push('h must be a positive integer.');
   if (!isPosInt(p.d)) errors.push('d must be a positive integer.');
-  if (!isPosInt(p.k)) errors.push('k must be a positive integer.');
-  if (!isPosInt(p.a)) errors.push('a must be a positive integer.');
+  if (p.bgs) {
+    validateBgs(p.bgs, errors);
+  } else {
+    if (!isPosInt(p.k)) errors.push('k must be a positive integer.');
+    if (!isPosInt(p.a)) errors.push('a must be a positive integer.');
+  }
   if (!isPosInt(p.w) || p.w < 2) errors.push('w must be an integer ≥ 2.');
 
   if (errors.length) return { valid: false, errors, warnings };
@@ -605,7 +644,7 @@ function validateCustom(p, scheme) {
   }
   if (!UNIVERSE_W.includes(p.w)) {
     errors.push(`w must be one of ${UNIVERSE_W.join(', ')}.`);
-  } else if (scheme !== 'SPX' && !(p.w in WOTS_C_SWN)) {
+  } else if (usesWotsC(scheme) && !(p.w in WOTS_C_SWN)) {
     const wc = UNIVERSE_W.filter(w => w in WOTS_C_SWN).sort((x, y) => x - y);
     errors.push(`With WOTS+C, w must be one of ${wc.join(', ')}.`);
   } else if (OPTIONAL_W.includes(p.w)) {
@@ -618,24 +657,105 @@ function validateCustom(p, scheme) {
 
   if (errors.length) return { valid: false, errors, warnings };
 
-  const secBits = schemeForgeryExponent(scheme, p.h, p.k, p.a, state.budget);
-  if (secBits < 128) {
-    warnings.push(`Below 128-bit security: ${secBits.toFixed(1)} bits at ` +
-      `q<sub>s</sub> = 2<sup>${state.budget}</sup>.`);
+  if (p.bgs) {
+    const counterBits = bgsCounterBits(p.bgs, state.budget);
+    if (counterBits < 64) {
+      warnings.push(counterBits > 0
+        ? `The counter search fails with probability 2<sup>−${counterBits.toFixed(1)}</sup> over ` +
+          `2<sup>${state.budget}</sup> signatures.`
+        : `The counter search is likely to fail within 2<sup>${state.budget}</sup> signatures.`);
+    }
+  } else {
+    const secBits = schemeForgeryExponent(scheme, p.h, p.k, p.a, state.budget);
+    if (secBits < 128) warnings.push(belowTarget(secBits));
   }
 
   return { valid: true, errors: [], warnings };
 }
 
+// The security of BGS-CC candidates: the coverage bound takes the local table
+// of the code, which js/bgs_worker.js computes off the page's thread.
+const bgsCheck = {
+  worker: null,
+  job: null,               // what the worker was last sent: { key, g, q, table }
+  busy: null,              // key of the candidate the worker is on
+  bits: new Map(),         // candidate and budget -> cover bits
+  tables: new Map(),       // code -> local table
+};
+
+function bgsCheckDone({ key, g, bits, table }) {
+  bgsCheck.bits.set(key, bits);
+  bgsCheck.tables.set(g.c.join(',') + '|' + g.E, table);
+  if (bgsCheck.busy === key) bgsCheck.busy = null;
+  renderCustom();
+}
+
+// Stands in for the worker where there is none (a page opened from a file):
+// the page computes the bound itself.
+const bgsCheckHere = {
+  postMessage({ key, g, q, table }) {
+    setTimeout(() => {
+      table = table || bgsLocalTable(g.c, g.E);
+      bgsCheckDone({ key, g, bits: bgsCoverBits(g, q, table), table });
+    }, 0);
+  },
+  terminate() {},
+};
+
+function bgsCheckWorker() {
+  try {
+    const worker = new Worker('js/bgs_worker.js');
+    worker.onmessage = e => bgsCheckDone(e.data);
+    worker.onerror = e => {              // the script did not load: start the job again here
+      e.preventDefault();
+      bgsCheck.worker = bgsCheckHere;
+      if (bgsCheck.busy) bgsCheckHere.postMessage(bgsCheck.job);
+    };
+    return worker;
+  } catch (err) {
+    return bgsCheckHere;
+  }
+}
+
+// The cover bits of g = { h, K, L, r, b, u, c, E, delta } at the budget shown:
+// a number, NaN for a code too large to evaluate, or null while it is being
+// computed; renderCustom runs again when it is there.
+function bgsSecurityBits(g) {
+  const q = state.budget;
+  const key = JSON.stringify([g.h, g.K, g.r, g.b, g.u, g.c, g.E, g.delta, q]);
+  if (bgsCheck.bits.has(key)) return bgsCheck.bits.get(key);
+  if (bgsCodewordsWithin(g.c, g.E) * Math.pow(2, g.c.length) > BGS_TABLE_LIMIT) return NaN;
+  if (bgsCheck.busy === key) return null;
+  // A worker still on another candidate is stopped: its answer is not wanted.
+  if (bgsCheck.worker && bgsCheck.busy) { bgsCheck.worker.terminate(); bgsCheck.worker = null; }
+  if (!bgsCheck.worker) bgsCheck.worker = bgsCheckWorker();
+  bgsCheck.busy = key;
+  bgsCheck.job = { key, g, q, table: bgsCheck.tables.get(g.c.join(',') + '|' + g.E) || null };
+  bgsCheck.worker.postMessage(bgsCheck.job);
+  return null;
+}
+
+// The candidate in the form: (h, d, k, a, w), or for a BGS-CC scheme (h, d, w)
+// with the few-time parameters in bgs, as the candidates of its pool.
+function readCustom(scheme) {
+  const int = id => parseInt(document.getElementById(id).value, 10);
+  const p = { h: int('cust-h'), d: int('cust-d'), w: int('cust-w') };
+  if (scheme in BGS_SCHEMES) {
+    // the capacities, with NaN for whatever is not a number
+    const c = document.getElementById('cust-c').value.split(/[\s,]+/).filter(Boolean)
+      .map(x => /^\d+$/.test(x) ? parseInt(x, 10) : NaN);
+    p.bgs = { K: int('cust-K'), L: c.length - 1, r: int('cust-r'), b: int('cust-b'), u: int('cust-u'),
+              c, E: int('cust-E'), delta: int('cust-delta') };
+  } else {
+    p.k = int('cust-k');
+    p.a = int('cust-a');
+  }
+  return p;
+}
+
 function renderCustom() {
   const scheme = state.customScheme;
-  const p = {
-    h: parseInt(document.getElementById('cust-h').value, 10),
-    d: parseInt(document.getElementById('cust-d').value, 10),
-    k: parseInt(document.getElementById('cust-k').value, 10),
-    a: parseInt(document.getElementById('cust-a').value, 10),
-    w: parseInt(document.getElementById('cust-w').value, 10),
-  };
+  const p = readCustom(scheme);
 
   const v = validateCustom(p, scheme);
   const statusEl = document.getElementById('custom-status');
@@ -673,9 +793,21 @@ function renderCustom() {
     return;
   }
 
-  if (v.warnings.length) {
+  // The security of a BGS-CC candidate arrives later for a new code.
+  let pending = false;
+  if (p.bgs) {
+    const bits = bgsSecurityBits({ h: p.h, ...p.bgs });
+    pending = bits === null;
+    if (Number.isNaN(bits)) v.warnings.push('Security not checked: the code is too large to evaluate here.');
+    else if (!pending && bits < 128) v.warnings.push(belowTarget(Math.max(0, bits)));
+  }
+  const notes = v.warnings.length ? `<ul>${v.warnings.map(w => `<li>${w}</li>`).join('')}</ul>` : '';
+  if (pending) {
+    statusEl.className = 'custom-status pending';
+    statusEl.innerHTML = `<strong>Valid.</strong> Checking security …${notes}`;
+  } else if (v.warnings.length) {
     statusEl.className = 'custom-status warn';
-    statusEl.innerHTML = `<strong>Valid, with notes:</strong><ul>${v.warnings.map(w => `<li>${w}</li>`).join('')}</ul>`;
+    statusEl.innerHTML = `<strong>Valid, with notes:</strong>${notes}`;
   } else {
     statusEl.className = 'custom-status ok';
     const sameAsStd = scheme === 'SPX' &&
@@ -686,14 +818,16 @@ function renderCustom() {
   resultEl.innerHTML = `
 <div class="winner-grid">
   <div>
-    <p class="winner-tuple">(${p.h}, ${p.d}, ${p.k}, ${p.a}, ${p.w})</p>
+    <p class="winner-tuple">${tupleText(p)}</p>
+    ${p.bgs ? `<p class="winner-distance">BGS-CC: ${bgsText(p.bgs)}</p>` : ''}
   </div>
   <div>${comparisonTable(m, 'Yours')}</div>
 </div>
   `;
 }
 
-// The scheme buttons of the custom candidate. WOTS+C has no target sum for w
+// The scheme buttons of the custom candidate and the fields of its scheme: k
+// and a, or the few-time parameters of BGS-CC. WOTS+C has no target sum for w
 // below 16, so those w are disabled with it.
 function renderCustomSchemes() {
   const host = document.getElementById('custom-scheme');
@@ -705,15 +839,17 @@ function renderCustomSchemes() {
     renderCustomSchemes();
     renderCustom();
   }));
+  const part = state.customScheme in BGS_SCHEMES ? 'bgs' : 'fors';
+  document.querySelectorAll('#custom-inputs [data-part]').forEach(el => { el.hidden = el.dataset.part !== part; });
   const wSelect = document.getElementById('cust-w');
   for (const option of wSelect.options) {
-    option.disabled = state.customScheme !== 'SPX' && !(option.value in WOTS_C_SWN);
+    option.disabled = usesWotsC(state.customScheme) && !(option.value in WOTS_C_SWN);
   }
   if (wSelect.selectedOptions[0].disabled) wSelect.value = '16';
 }
 
 function attachCustomCandidate() {
-  ['cust-h', 'cust-d', 'cust-k', 'cust-a', 'cust-w'].forEach(id => {
+  [...CUSTOM_IDS, ...CUSTOM_BGS_IDS].forEach(id => {
     const el = document.getElementById(id);
     el.addEventListener('input', renderCustom);
     el.addEventListener('change', renderCustom);  // the w select
@@ -798,9 +934,8 @@ const SCHEME_IDS = { 'SPX': 'spx', 'W+C': 'wc', 'W+C_F+C': 'fc', 'W+C_P+FP': 'pf
                      'BGS': 'bgs', 'W+C_BGS': 'wbgs' };
 const SCHEME_FROM_ID = Object.fromEntries(Object.entries(SCHEME_IDS).map(([k, v]) => [v, k]));
 
-// The candidate of your own takes the schemes the page computes in full; the
-// BGS-CC schemes come as a pool only.
-const CUSTOM_SCHEMES = ['SPX', 'W+C', 'W+C_F+C', 'W+C_P+FP'];
+// The schemes of the candidate of your own.
+const CUSTOM_SCHEMES = ['SPX', 'W+C', 'W+C_F+C', 'W+C_P+FP', 'BGS', 'W+C_BGS'];
 
 // The schemes of a budget's data: its pools, then the BGS-CC schemes.
 function siteSchemes(data) {
@@ -865,7 +1000,7 @@ function renderInfoStrip() {
   const generated = `<code>${file}</code>, generated ${d.meta.generated} from commit ${d.meta.commit}`;
   const source = bgs
     ? `<p>Pool: the frontier of the ` +
-      `<a href="https://github.com/BlockstreamResearch/SPHINCS-Parameters/tree/main/third_party/bgs_cc">BGS-CC search</a>: ` +
+      `<a href="https://github.com/BlockstreamResearch/SPHINCS-Parameters/blob/main/docs/bgs_cc.md">BGS-CC search</a>: ` +
       `for each w, the candidates that no other beats in size, KeyGen, SigGen and ρ (${generated}). ` +
       `Security from the coverage bound of ` +
       `<a href="https://eprint.iacr.org/2026/2502">Ren and Yu</a>.</p>`
@@ -889,6 +1024,15 @@ function activateScheme(scheme) {
 const HASH_KEYS = ['size', 'kg', 'sg', 'sv', 'cb'];
 const CUSTOM_IDS = ['cust-h', 'cust-d', 'cust-k', 'cust-a', 'cust-w'];
 const CUSTOM_DEFAULTS = '63,7,14,12,16';
+// The few-time parameters of a BGS-CC candidate: K, r, b, u, E, delta, then the
+// capacities. The defaults are those of the paper's 128s set, under the
+// hypertree of SLH-DSA-128s.
+const CUSTOM_BGS_IDS = ['cust-K', 'cust-r', 'cust-b', 'cust-u', 'cust-E', 'cust-delta', 'cust-c'];
+const CUSTOM_BGS_DEFAULTS = '1,10,0,3,8,311296,3,3,3,3,3,6';
+
+function customBgsText() {
+  return CUSTOM_BGS_IDS.map(id => document.getElementById(id).value.trim().split(/[\s,]+/).join(',')).join(',');
+}
 
 function writeHash() {
   const parts = [];
@@ -903,6 +1047,7 @@ function writeHash() {
   if (state.customScheme !== 'SPX') parts.push('cs=' + SCHEME_IDS[state.customScheme]);
   const cust = CUSTOM_IDS.map(id => document.getElementById(id).value).join(',');
   if (cust !== CUSTOM_DEFAULTS) parts.push('c=' + cust);
+  if (customBgsText() !== CUSTOM_BGS_DEFAULTS) parts.push('g=' + customBgsText());
   replaceHash(parts);
 }
 
@@ -934,6 +1079,13 @@ function applyHash() {
     if (vals.length === 5 && vals.every(Number.isFinite)) {
       if (!UNIVERSE_W.includes(vals[4])) vals[4] = 16;
       CUSTOM_IDS.forEach((id, i) => document.getElementById(id).value = vals[i]);
+    }
+  }
+  if (params.g) {
+    const vals = params.g.split(',').map(v => parseInt(v, 10));
+    if (vals.length >= 8 && vals.every(v => Number.isFinite(v) && v >= 0)) {
+      CUSTOM_BGS_IDS.slice(0, 6).forEach((id, i) => document.getElementById(id).value = vals[i]);
+      document.getElementById('cust-c').value = vals.slice(6).join(' ');
     }
   }
 }

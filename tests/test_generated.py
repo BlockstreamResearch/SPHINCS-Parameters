@@ -204,7 +204,7 @@ def test_data_json_stateful():
 
 
 def test_data_json_bgs():
-    """The BGS-CC tables: every few-time configuration of third_party/bgs_cc,
+    """The BGS-CC tables: every few-time configuration of bgs_cc/,
     every hypertree of both schemes and the candidates against tests/model.py."""
     if missing(DATA_JSON):
         return

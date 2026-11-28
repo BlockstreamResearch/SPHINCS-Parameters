@@ -620,6 +620,237 @@ function schemeForgeryExponent(scheme, h, k, a, q_s_log2 = Q_S_LOG2) {
   return (scheme === 'W+C_P+FP' ? porsForgeryExponent : forsForgeryExponent)(q_s_log2, h, k, a);
 }
 
+// BGS-CC security (docs/model.md, BGS-CC security): the coverage bound of the
+// paper, eq. (28) with the tail of eq. (31), as tests/model.py computes it. The
+// local table is exact; everything after it is a sum of non-negative terms.
+
+// The local table goes up to this many signatures in one owner tree; with
+// more, the tree counts as covered.
+const BGS_M_CUT = 24;
+
+// The table of a code takes time in proportion to its codewords times the
+// subsets of its L + 1 positions; codes beyond this are not evaluated.
+const BGS_TABLE_LIMIT = Math.pow(2, 25);
+
+// The quotient of two BigInts, den > 0, rounded to the nearest double.
+function bigQuotient(num, den) {
+  if (num === 0n) return 0;
+  const negative = num < 0n;
+  if (negative) num = -num;
+  // 64 bits of the quotient or more, and whatever is left as a sticky bit
+  const shift = Math.max(0, 64 + den.toString(2).length - num.toString(2).length);
+  const scaled = num << BigInt(shift);
+  let q = scaled / den;
+  if (q * den !== scaled) q |= 1n;
+  let x = Number(q);
+  for (let s = shift; s > 0; s -= 1000) x *= Math.pow(2, -Math.min(s, 1000));
+  return negative ? -x : x;
+}
+
+// Codewords within the bounds: the vectors x with 0 <= x_j <= bounds[j] that
+// sum to e; a bound of -1 leaves none. For codes within BGS_TABLE_LIMIT the
+// count is exact in a double.
+function bgsCodewordsWithin(bounds, e) {
+  let counts = new Float64Array(e + 1);
+  counts[0] = 1;
+  for (const cap of bounds) {
+    if (cap < 0) return 0;
+    const next = new Float64Array(e + 1);
+    for (let s = 0; s <= e; s++) {
+      if (counts[s]) for (let x = Math.min(cap, e - s); x >= 0; x--) next[s + x] += counts[s];
+    }
+    counts = next;
+  }
+  return counts[e];
+}
+
+// f[m][v], eqs. (21) to (24) of the paper: the probability that the openings
+// a target needs in one owner tree are covered by m signatures that visit the
+// tree, v of them at the target's leaf. Throws a RangeError for a code beyond
+// BGS_TABLE_LIMIT.
+function bgsLocalTable(c, E, mCut = BGS_M_CUT) {
+  const L = c.length - 1, k = L + 1, subsets = Math.pow(2, k);
+  const nCode = bgsCodewordsWithin(c, E);
+  if (!(nCode * subsets <= BGS_TABLE_LIMIT)) throw new RangeError('code too large');
+
+  // A_e(S), eq. (21): the codewords that stay below e in the positions of S.
+  // The bounds are numbered with one digit per position: e_j, or c_j + 1 for a
+  // position outside S.
+  const weight = [1];
+  for (let j = 0; j < k; j++) weight.push(weight[j] * (c[j] + 2));
+  const numbered = weight[k] < Number.MAX_SAFE_INTEGER;
+  const below = new Map();
+  const bounds = new Array(k);
+  const avoid = (e, S, id) => {
+    const key = numbered ? id : S + ':' + e.join(',');
+    let n = below.get(key);
+    if (n === undefined) {
+      for (let j = 0; j < k; j++) bounds[j] = S / Math.pow(2, j) & 1 ? e[j] - 1 : c[j];
+      n = bgsCodewordsWithin(bounds, E);
+      below.set(key, n);
+    }
+    return n;
+  };
+
+  // (A, D) -> sum of (-1)^|S| over the codewords e and the subsets S, with
+  // D_e(S) of eq. (22): a signature that leaves the target's path at depth j
+  // opens requirement j, so j is not in S
+  const terms = new Map();
+  const span = (subsets / 2 - 1) * nCode + 1;      // D < span, and A * span + D is exact
+  const A = new Float64Array(subsets), id = new Float64Array(subsets);
+  const e = new Array(k);
+  const eachCodeword = (j, left) => {
+    if (j === k) {
+      if (left) return;
+      id[0] = 0;
+      for (let i = 0; i < k; i++) id[0] += (c[i] + 1) * weight[i];
+      A[0] = avoid(e, 0, id[0]);
+      for (let S = 1; S < subsets; S++) {
+        const low = 31 - Math.clz32(S & -S);       // the lowest position of S
+        id[S] = id[S - (S & -S)] - (c[low] + 1 - e[low]) * weight[low];
+        A[S] = avoid(e, S, id[S]);
+      }
+      for (let S = 0; S < subsets; S++) {
+        let D = 0, odd = 0;
+        for (let i = 0; i < L; i++) {
+          if (S >> i & 1) odd ^= 1;
+          else D += Math.pow(2, L - i - 1) * A[S & ((1 << i) - 1)];
+        }
+        if (S >> L & 1) odd ^= 1;
+        const key = A[S] * span + D;
+        terms.set(key, (terms.get(key) || 0) + (odd ? -1 : 1));
+      }
+      return;
+    }
+    for (let x = Math.min(c[j], left); x >= 0; x--) { e[j] = x; eachCodeword(j + 1, left - x); }
+  };
+  eachCodeword(0, E);
+
+  // The numerator of f[m][v] is the sum of sign * A^v * D^(m - v) over the
+  // terms: per D, first the sums of sign * A^v.
+  const powers = (x, n) => {
+    const out = [1n];
+    for (let i = 1; i <= n; i++) out.push(out[i - 1] * x);
+    return out;
+  };
+  const powA = new Map(), byD = new Map();
+  for (const [key, sign] of terms) {
+    if (!sign) continue;
+    const a = Math.floor(key / span), d = key - a * span;
+    if (!powA.has(a)) powA.set(a, powers(BigInt(a), mCut));
+    let sums = byD.get(d);
+    if (!sums) byD.set(d, sums = new Array(mCut + 1).fill(0n));
+    const pa = powA.get(a), s = BigInt(sign);
+    for (let v = 1; v <= mCut; v++) sums[v] += s * pa[v];
+  }
+  const columns = Array.from(byD, ([d, sums]) => [powers(BigInt(d), mCut), sums]);
+  const powN = powers(BigInt(nCode), mCut + 1), powT = powers(BigInt(subsets / 2 - 1), mCut);
+  const f = Array.from({ length: mCut + 1 }, () => new Array(mCut + 1).fill(0));
+  for (let m = 1; m <= mCut; m++) {
+    for (let v = 1; v <= m; v++) {
+      let num = 0n;
+      for (const [pd, sums] of columns) num += sums[v] * pd[m - v];
+      f[m][v] = bigQuotient(num, powN[m + 1] * powT[m - v]);
+    }
+  }
+  return f;
+}
+
+// rows[n][j] = Pr[Bin(n, p) = j].
+function binomialRows(nMax, p) {
+  const rows = [[1]];
+  for (let n = 1; n <= nMax; n++) {
+    const prev = rows[n - 1], row = new Array(n + 1);
+    for (let j = 0; j <= n; j++) row[j] = (j < n ? prev[j] : 0) * (1 - p) + (j ? prev[j - 1] * p : 0);
+    rows.push(row);
+  }
+  return rows;
+}
+
+// The probability that a counter of the encoder is accepted, for g = { K, r,
+// c, E, delta }: delta of the 2^32 values, and a codeword choice below N^(r K)
+// of the power of two above it.
+function bgsAcceptance(g) {
+  const words = bgsCodeSize(g.c, g.E) ** BigInt(g.r * g.K);
+  const eBits = words > 1n ? (words - 1n).toString(2).length : 0;
+  return g.delta / Math.pow(2, 32) * bigQuotient(words, 1n << BigInt(eBits));
+}
+
+// -log2 of the coverage bound of BGS-CC after 2^q_s_log2 signatures, for g =
+// { h, K, L, r, b, u, c, E, delta } and the local table f of its code: the
+// probability that one encoding attempt is accepted and all its openings are
+// already disclosed.
+function bgsCoverBits(g, q_s_log2, f) {
+  const { h, K, L, r, b, u } = g;
+  const mCut = f.length - 1;
+  // signatures per instance: Bin(q_s, 2^-x). For K = 1 an instance is one
+  // bucket of one address; for K > 1 the K coordinates share the address.
+  const x = K === 1 ? h + b : h;
+  const q_s = Math.pow(2, q_s_log2);
+  const logChoose = [0];                      // ln C(q_s, q), without cancellation
+  const extend = () => {
+    const q = logChoose.length;
+    logChoose.push(logChoose[q - 1] + Math.log(q_s - (q - 1)) - Math.log(q));
+  };
+  const logTail = q => {                      // Pr[more than q], eq. (31)
+    while (logChoose.length <= q + 1) extend();
+    return Math.min(0, logChoose[q + 1] - x * (q + 1) * Math.LN2);
+  };
+  let qMax = 8;
+  while (qMax < 160 && logTail(qMax) > -170 * Math.LN2) qMax++;
+  const logPmf = q => logChoose[q] - x * q * Math.LN2 + (q_s - q) * Math.log1p(-Math.pow(2, -x));
+
+  const inOwner = binomialRows(qMax, Math.pow(2, -L));    // of n signatures, those at one leaf
+  const inFirst = binomialRows(qMax, Math.pow(2, -u));    // ... those at one initial owner
+  const cover = [0];                          // cover[q] = C(q), Lemma 1
+  for (let q = 1; q <= qMax; q++) {
+    // step[j][j2]: j signatures visit the target's owner, the layer is
+    // covered and j2 signatures visit the target's next owner, eq. (25)
+    const step = [null];
+    for (let j = 1; j <= q; j++) {
+      const row = new Float64Array(q + 1), rest = inOwner[q - j];
+      for (let v = 1; v <= j; v++) {
+        const a = inOwner[j][v] * (j <= mCut ? f[j][v] : 1);
+        if (a) for (let extra = 0; extra < rest.length; extra++) row[v + extra] += a * rest[extra];
+      }
+      step.push(row);
+    }
+    let vec = new Float64Array(q + 1).fill(1);
+    vec[0] = 0;
+    for (let layer = 0; layer < r; layer++) {
+      const next = new Float64Array(q + 1);
+      for (let j = 1; j <= q; j++) {
+        let sum = 0;
+        for (let j2 = 1; j2 <= q; j2++) sum += step[j][j2] * vec[j2];
+        next[j] = sum;
+      }
+      vec = next;
+    }
+    let sum = 0;
+    for (let j = 1; j <= q; j++) sum += inFirst[q][j] * vec[j];
+    cover.push(sum);
+  }
+  let perInstance = cover;
+  if (K > 1) {                                // bucket thinning, eq. (27), then K coordinates
+    const inBucket = binomialRows(qMax, Math.pow(2, -b));
+    perInstance = cover.map((_, q) => {
+      let sum = 0;
+      for (let j = 0; j <= q; j++) sum += inBucket[q][j] * cover[j];
+      return Math.pow(sum, K);
+    });
+  }
+  let total = Math.exp(logTail(qMax));
+  for (let q = 1; q <= qMax; q++) total += Math.exp(logPmf(q)) * perInstance[q];
+  return -Math.log2(bgsAcceptance(g) * total);
+}
+
+// -log2 of the probability that the counter search of some signature runs
+// through all 2^32 counters, eq. (20) of the paper, over 2^q_s_log2
+// signatures.
+function bgsCounterBits(g, q_s_log2) {
+  return -(q_s_log2 + Math.pow(2, 32) * Math.log1p(-Math.min(bgsAcceptance(g), 0.5)) / Math.LN2);
+}
+
 // Distance, the report's metric-normalised weighted distance (docs/model.md,
 // Distance)
 

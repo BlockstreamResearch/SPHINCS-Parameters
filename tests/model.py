@@ -3,7 +3,7 @@
 Ports model/costs.sage, model/bgs_cc.sage and model/stateful.sage to the Python standard library,
 with third_party/octopus_pmf.py for the PORS+FP grinding work. It shares no code with them, so
 the tests compare two independent implementations. For BGS-CC it also evaluates the coverage
-bound that the parameter sets of third_party/bgs_cc rest on. docs/model.md has the
+bound that the parameter sets of bgs_cc/ rest on. docs/model.md has the
 model, parameters.json the grids and fixed parameters.
 """
 import csv
@@ -507,7 +507,7 @@ def bgs_budgets():
 
 
 def bgs_fts_rows(q_s_log2=None):
-    """The few-time configurations of the search (third_party/bgs_cc), as dicts
+    """The few-time configurations of the search (bgs_cc/), as dicts
     with the BGS_FTS_FIELDS, 'bits', the search's cover bits, and 'trees': per
     scheme the (d, w) of the hypertrees the search kept for the configuration."""
     path = os.path.join(ROOT, bgs_path(q_s_log2))
@@ -642,6 +642,21 @@ def _binomial_rows(n_max, p):
     return rows
 
 
+def bgs_acceptance(K, r, c, E, delta):
+    """The probability that a counter of the encoder is accepted: delta of the
+    2^32 values, and a codeword choice below N^(r K) of the power of two above
+    it."""
+    words = bgs_code_size(c, E)**(r * K)
+    return (delta / 2**32) * (words / 2**((words - 1).bit_length()))
+
+
+def bgs_counter_bits(K, r, c, E, delta, q_s_log2):
+    """-log2 of the probability that the counter search of some signature runs
+    through all 2^32 counters (the paper's eq. (20)), over 2^q_s_log2
+    signatures."""
+    return -(q_s_log2 + 2.0**32 * log1p(-min(bgs_acceptance(K, r, c, E, delta), 0.5)) / log(2))
+
+
 def bgs_cover_bits(h, K, L, r, b, u, c, E, delta, q_s_log2, m_cut=24):
     """-log2 of the coverage bound of BGS-CC after 2^q_s_log2 signatures
     (the paper's eq. (28) with the tail of eq. (31)): the probability that one
@@ -694,6 +709,4 @@ def bgs_cover_bits(h, K, L, r, b, u, c, E, delta, q_s_log2, m_cut=24):
                         for q in range(q_max + 1)]
     total = exp(log_tail(q_max)) + sum(exp(log_pmf(q)) * per_instance[q]
                                        for q in range(1, q_max + 1))
-    words = bgs_code_size(c, E)**(r * K)
-    accept = (delta / 2**32) * words / 2**((words - 1).bit_length())
-    return -log2(accept * total)
+    return -log2(bgs_acceptance(K, r, c, E, delta) * total)

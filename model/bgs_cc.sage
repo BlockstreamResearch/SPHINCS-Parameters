@@ -3,7 +3,7 @@
 BGS-CC, the few-time signature of Ren and Yu (ePrint 2026/2502), in place of
 FORS under the hypertree of SPX or of W+C: sizes in bytes and costs in SHA-256
 compressions (docs/model.md, BGS-CC). The few-time configurations and their
-security come from the search of third_party/bgs_cc;
+security come from the search (scripts/bgs_cc_search.py, bgs_cc/);
 scripts/export_site_data.sage loads this file for the two BGS-CC modes.
 
   sage model/bgs_cc.sage scheme h d w K L r b u c E delta
@@ -133,7 +133,7 @@ def bgs_budgets():
 
 
 def bgs_fts_rows(q_s_log2=None):
-    """The few-time configurations of the search (third_party/bgs_cc): dicts
+    """The few-time configurations of the search (bgs_cc/): dicts
     with the BGS_FTS_FIELDS, 'bits', the cover bits of the search, and 'trees':
     per scheme the (d, w) of the hypertrees the search kept for the
     configuration."""

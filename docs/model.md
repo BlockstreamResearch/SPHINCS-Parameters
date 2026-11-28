@@ -154,9 +154,10 @@ BGS puts this signature under the hypertree of SPX, and W+C_BGS under that of W+
     SigGen = sign + H_msg + PRF_msg + d·tree [+ d counter searches] − the top layer's verification
     SigVer = verify + H_msg + d WOTS verifications + h·Th2
 
-where the hypertree terms are those of [SLH-DSA](#slh-dsa) and of W+C. The bgs-cc implementation
-counts hash calls, not compressions, and estimates a WOTS verification as l·w/2 calls, so its
-counts differ from these in the hypertree part.
+where the hypertree terms are those of [SLH-DSA](#slh-dsa) and of W+C. The
+[bgs-cc](https://github.com/nekomelisa/bgs-cc) implementation of the scheme counts hash calls, not
+compressions, and estimates a WOTS verification as l·w/2 calls, so its counts differ from these in
+the hypertree part.
 
 ## FORS security
 
@@ -189,22 +190,29 @@ weights it by s. For the parameter grid λ ≤ 1, and every term from r = 1 is s
 
 ## BGS-CC security
 
-`third_party/bgs_cc` holds the parameter sets (h, K, L, r, b, u, c, E, Δ) of the candidates at
-q_s = 2^40. A set is searched for one budget, so every other budget needs a search of its own and
-has no BGS-CC candidates without one. Their security is the coverage bound of the paper, eq. (28) with
-the tail of eq. (31): the probability that one encoding attempt is accepted and that earlier
-signatures already disclosed every value it must open. The search sets Δ, with at most three set
-bits, so that the bound is at most 2^−128.002, and evaluates it in floats. `tests/model.py`
-evaluates the bound again, from the paper, for its Table 6 and for a sample of the sets.
+`bgs_cc/` holds the parameter sets (h, K, L, r, b, u, c, E, Δ) of the candidates, one file per
+signature budget: a set is searched for one budget, and a budget without a search has no BGS-CC
+candidates. Their security is the coverage bound of the paper, eq. (28) with the tail of
+eq. (31): the probability that one encoding attempt is accepted and that earlier signatures
+already disclosed every value it must open. The search, `scripts/bgs_cc_search.py`, sets Δ, with at
+most three set bits, so that the bound is at most 2^−128.002, and evaluates it in floats over its
+whole region at once. `tests/model.py` evaluates the bound set by set, for the paper's Table 6 and
+for a sample of the sets, and `scripts/bgs_cc_check.py` does so for every set of a file. The two
+evaluations share the local table of a code, eqs. (21) to (24), and nothing after it.
+
+The stateless page evaluates the same bound for a BGS-CC candidate of your own, at the budget of
+its slider (`site/js/model.js`, tested against `tests/model.py`). It also notes when the counter
+search of some signature would run through all 2^32 counters with probability above 2^−64, the
+paper's eq. (20); the search keeps to that limit as well.
 
 A candidate is a set under a hypertree of its height h: a d of the grid that divides h and a w of
 the scheme, with size below 7,856 B. The w are 2, 4, 16 and 256 for BGS, 16 and 256 for W+C_BGS,
 and for both 32, 64 and 128, which the page shows on request. The sets are too many for a grid, so
-the pool is a frontier: `third_party/bgs_cc/search_fts.py` keeps, for each scheme and each w, the
-candidates that no other beats in size, KeyGen, SigGen and ρ, with the average or the worst-case
-verification. SigGen and ρ count as equal within 1%. The chain capacities c come from a local
-search that has not converged, so a longer search can still find slightly better candidates;
-`third_party/bgs_cc/README.md` says what was searched.
+the pool is a frontier: the search keeps, for each scheme and each w, the candidates that no other
+beats in size, KeyGen, SigGen and ρ, with the average or the worst-case verification. SigGen and ρ
+count as equal within 1%. The chain capacities c come from a local search that has not converged,
+so a longer search can still find slightly better candidates; [bgs_cc.md](bgs_cc.md) says what was
+searched.
 
 ## Stateful schemes
 

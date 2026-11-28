@@ -434,6 +434,11 @@ td.ratio.bad { color: var(--bad); }
 }
 .custom-inputs .field input:focus,
 .custom-inputs .field select:focus { outline: none; border-color: var(--accent); }
+.custom-inputs .field[hidden] { display: none; }
+/* The BGS-CC parameters: seven more fields in the row */
+.custom-inputs .field[data-part="bgs"] input { width: 56px; }
+.custom-inputs .field.wide input { width: 116px; }
+.custom-inputs .field input[type="text"] { width: 160px; }
 
 .custom-status {
   padding: 8px 12px;
@@ -444,6 +449,7 @@ td.ratio.bad { color: var(--bad); }
 .custom-status.ok { background: var(--good-soft); color: var(--good); }
 .custom-status.warn { background: var(--warn-soft); color: var(--warn); }
 .custom-status.invalid { background: var(--bad-soft); color: var(--bad); }
+.custom-status.pending { background: var(--accent-soft); color: var(--accent); }
 .custom-status ul { margin: 4px 0 0 18px; padding: 0; font-size: 12px; }
 
 .info-strip {

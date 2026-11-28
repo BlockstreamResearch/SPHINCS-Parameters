@@ -1,0 +1,38 @@
+{
+ "codes": 14191,
+ "parameter_sets": 45945580590,
+ "within_bounds": 5821342771,
+ "stored": 100088,
+ "sets": 17964,
+ "candidates": {
+  "BGS": 73737,
+  "W+C_BGS": 52774
+ },
+ "too_slow": 129,
+ "not_searched": 7406,
+ "region": {
+  "sign_cap": 27,
+  "kmax": 8,
+  "max_size": 7856,
+  "q_s_log2": 48,
+  "security_bits": 128,
+  "lmax": 8,
+  "cmax": 4,
+  "max_code_seconds": 60,
+  "rounds": 1,
+  "r_max": 64,
+  "u_max": 12,
+  "b_max": 16,
+  "h": [
+   28,
+   72
+  ],
+  "m_cut": 24
+ },
+ "grain": [
+  0.01,
+  0.01
+ ],
+ "margin_bits": 0.002,
+ "bgs_cc_commit": "1fa43973a938d90e50ccd653fe1d6251d984c2bd"
+}

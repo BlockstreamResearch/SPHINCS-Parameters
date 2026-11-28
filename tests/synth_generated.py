@@ -2,7 +2,7 @@
 """Writes the generated files, the sweep CSVs, site/data.json and the
 site/data-q*.json of the other budgets, from tests/model.py instead of Sage,
 so the tests of those files run without Sage. The security bits come from the
-stateless page's JavaScript, those of BGS-CC from third_party/bgs_cc. The
+stateless page's JavaScript, those of BGS-CC from bgs_cc/. The
 PORS+FP pools need Sage and are left out.
 make check-local runs:
 

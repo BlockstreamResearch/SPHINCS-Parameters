@@ -127,7 +127,7 @@ console.log(JSON.stringify(out));
 
 def test_site_bgs():
     """The BGS-CC modes of stateless.html: the page's model against
-    tests/model.py on every few-time configuration of third_party/bgs_cc and
+    tests/model.py on every few-time configuration of bgs_cc/ and
     every hypertree, and the pools the page builds from site/data.json, with
     and without the non-standard w."""
     js = page_js('stateless.html')
@@ -184,9 +184,9 @@ console.log(JSON.stringify(out));
             m = M.hypertree_metrics(*t)
             want = [t[3], m['size'], m['kg'], m['sg'], m['sv'], m['sv_worst']]
             assert got == want, (scheme, t, got, want)
-    # each scheme has a button and a share-link id, and stays out of the custom panel
+    # each scheme has a button, a share-link id and a place in the custom panel
     assert [x[0] for x in out['ids']] == list(M.BGS_SCHEMES), out['ids']
-    assert all(sid and label and not custom for _, sid, label, custom in out['ids']), out['ids']
+    assert all(sid and label and custom for _, sid, label, custom in out['ids']), out['ids']
     if 'schemes' in out and out['selfcheck'] is not None:
         assert out['selfcheck'] == 0, out['selfcheck']
         assert out['schemes'][-len(out['pools']):] == list(out['pools']), out['schemes']
@@ -196,6 +196,91 @@ console.log(JSON.stringify(out));
             assert tuple_text.startswith('(h, d, w) = (') and bgs_text.startswith('K = '), tuple_text
             standard = sum(1 for r in rows for _, w in r['trees'][scheme] if w not in optional)
             assert shown == [standard, count] and 0 < standard < count, (scheme, shown, standard)
+
+
+def test_site_bgs_candidate():
+    """A BGS-CC candidate of your own on stateless.html: the page's coverage
+    bound against tests/model.py and the cover bits of the search, the local
+    table entry by entry, the bound on the counter search, the costs, and
+    what the form accepts."""
+    js = page_js('stateless.html')
+    paper = [1, 5, 10, 0, 3, [3, 3, 3, 3, 3, 6], 8, 311296]       # the paper's 128s, the form's default
+    codes = [[3, 3, 3, 3, 3, 6], 8], [[0, 0], 0], [[0, 0, 0, 0, 0], 0], [[2, 0], 1], [[1, 1, 2], 2], [[0, 5], 5]
+    q40 = M.PARAMETERS['bgs_cc']['q_s_log2']
+    searched = [(list(M.bgs_key(key)), q40) for key in FIX['bgs_cover_bits']]
+    # off the searches: other budgets, few leaves, buckets, several coordinates, no chains
+    others = [([63] + paper, 64), ([63] + paper, 20), ([40] + paper, 40), ([10] + paper, 40),
+              ([40, 3, 2, 12, 5, 0, [1, 1, 2], 2, 4096], 40), ([44, 8, 1, 30, 2, 2, [0, 1], 1, 1], 44),
+              ([40, 1, 1, 2, 0, 0, [0, 0], 0, 2**32], 40), ([60, 2, 4, 20, 0, 6, [0, 0, 0, 0, 0], 0, 2**31], 60),
+              ([36, 64, 5, 256, 3, 3, [3, 3, 3, 3, 3, 6], 8, 77], 36)]
+    forms = [   # scheme, (h, d, w), changes to the paper's set -> valid, errors, notes
+        ('BGS', (63, 7, 16), {}, [True, 0, 0]),
+        ('BGS', (63, 7, 4), {}, [True, 0, 0]),
+        ('BGS', (63, 7, 32), {}, [True, 0, 1]),                       # exploratory w
+        ('W+C_BGS', (63, 7, 16), {}, [True, 0, 0]),
+        ('W+C_BGS', (63, 7, 4), {}, [False, 1, 0]),                   # no WOTS+C target sum
+        ('BGS', (63, 8, 16), {}, [False, 1, 0]),                      # d does not divide h
+        ('BGS', (63, 7, 16), {'E': 22}, [False, 1, 0]),               # above the sum of c
+        ('BGS', (63, 7, 16), {'E': 21}, [True, 0, 0]),
+        ('BGS', (63, 7, 16), {'c': [3], 'L': 0}, [False, 1, 0]),
+        ('BGS', (63, 7, 16), {'c': [3, None], 'L': 1}, [False, 1, 0]),
+        ('BGS', (63, 7, 16), {'r': 1}, [False, 1, 0]),
+        ('BGS', (63, 7, 16), {'delta': 0}, [False, 1, 0]),
+        ('BGS', (63, 7, 16), {'delta': 2**32}, [True, 0, 0]),
+        ('BGS', (63, 7, 16), {'delta': 2**32 + 1}, [False, 1, 0]),
+        ('BGS', (63, 7, 16), {'K': 65}, [False, 1, 0]),               # beyond what the page computes
+        ('BGS', (63, 7, 16), {'K': 0, 'b': -1}, [False, 2, 0]),
+        ('BGS', (63, 7, 16), {'delta': 1}, [True, 0, 1]),             # the counter search runs out
+    ]
+    js += f"""
+const out = {{ tables: [], bits: [], counter: [], forms: [] }};
+for (const [c, E] of {json.dumps(codes)}) out.tables.push(bgsLocalTable(c, E));
+const tables = new Map();
+for (const [[h, K, L, r, b, u, c, E, delta], q] of {json.dumps(searched + others)}) {{
+  const g = {{ h, K, L, r, b, u, c, E, delta }};
+  const code = c.join(',') + '|' + E;
+  if (!tables.has(code)) tables.set(code, bgsLocalTable(c, E));
+  out.bits.push(bgsCoverBits(g, q, tables.get(code)));
+  out.counter.push(bgsCounterBits(g, q));
+}}
+const [K, L, r, b, u, c, E, delta] = {json.dumps(paper)};
+const paper = {{ K, L, r, b, u, c, E, delta }};
+for (const [scheme, [h, d, w], changes] of {json.dumps([f[:3] for f in forms])}) {{
+  const bgs = {{ ...paper, ...changes }};
+  bgs.c = bgs.c.map(x => x === null ? NaN : x);
+  const v = validateCustom({{ h, d, w, bgs }}, scheme);
+  out.forms.push([v.valid, v.errors.length, v.warnings.length]);
+}}
+out.metrics = Object.keys(BGS_SCHEMES).map(s => {{
+  const m = metrics({{ h: 63, d: 7, w: 16, bgs: paper }}, s);
+  return [m.size, m.kg, m.sg, m.sv, m.sv_worst];
+}});
+try {{ bgsLocalTable([5, 5, 5, 5, 5, 5, 5, 5, 5, 5], 20); out.limit = false; }}
+catch (err) {{ out.limit = err instanceof RangeError; }}
+console.log(JSON.stringify(out));
+"""
+    out = run_node(js)
+    if out is None:
+        return
+    for (c, E), got in zip(codes, out['tables']):
+        assert got == M._bgs_local(c, E, 24), (c, E)
+    for (key, want), got in zip(FIX['bgs_cover_bits'].items(), out['bits']):
+        assert abs(got - want) < 6e-4, (key, got, want)              # the search rounds to 0.001
+    for (cfg, q), got, counter in zip(searched + others, out['bits'], out['counter']):
+        K, r, c, E, delta = cfg[1], cfg[3], cfg[6], cfg[7], cfg[8]
+        want = M.bgs_counter_bits(K, r, c, E, delta, q)
+        assert abs(counter - want) <= 1e-9 * max(1, abs(want)), (cfg, q, counter, want)
+        if (cfg, q) in others:
+            want = M.bgs_cover_bits(*cfg, q)
+            assert abs(got - want) < 1e-9, (cfg, q, got, want)
+    assert abs(out['bits'][len(searched)] - 128.033) < 1e-3, out['bits'][len(searched)]   # the paper's Table 6
+    for (scheme, tree, changes, want), got in zip(forms, out['forms']):
+        assert got == want, (scheme, tree, changes, got, want)
+    for scheme, got in zip(M.BGS_SCHEMES, out['metrics']):
+        m = M.bgs_metrics(scheme, 63, 7, 16, *paper)
+        assert got == [m['size'], m['kg'], m['sg'], m['sv'], m['sv_worst']], (scheme, got, m)
+    assert out['metrics'][0][0] == 5956, out['metrics']               # the paper's Table 6
+    assert out['limit'], 'a code beyond the limit must be refused'
 
 
 def test_site_parameters():
