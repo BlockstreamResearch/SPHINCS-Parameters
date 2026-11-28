@@ -119,5 +119,6 @@ jobs:
           files: |
             site/report.pdf
             site/data.json
+            site/data-q*.json 
             analysis/all_size_capped_candidates.csv
             analysis/all_unbound_candidates.csv
