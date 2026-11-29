@@ -16,8 +16,7 @@ analysis/global_X_thresholds.csv
 analysis/master_extremes_summary.csv
 site/data.json
 site/data-q*.json
-bgs_cc/q*_fts.csv
-bgs_cc/q*_fts.json
+build/
 document/content/images/
 
 # The report's LaTeX build; CI publishes the PDF as site/report.pdf

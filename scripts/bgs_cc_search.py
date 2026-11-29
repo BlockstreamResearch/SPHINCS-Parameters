@@ -4,10 +4,10 @@
     python3 scripts/bgs_cc_search.py [--budget Q] [--jobs N]
     python3 scripts/bgs_cc_search.py --frontier-only [--budget Q | --budget all]
 
-The search has two steps and two pairs of files, all in bgs_cc/. Step 1 depends on BGS-CC
-alone and writes q<Q>_sets.csv, the parameter sets it keeps, and q<Q>_sets.json, what was
-searched; both are in git. Step 2 depends on the hypertrees of the explorer and writes
-q<Q>_fts.csv, the sets with the hypertrees under which they are candidates, and
+The search has two steps and two pairs of files. Step 1 depends on BGS-CC alone and writes
+bgs_cc/q<Q>_sets.csv, the parameter sets it keeps, and q<Q>_sets.json, what was searched;
+both are in git. Step 2 depends on the hypertrees of the explorer and writes
+build/bgs_cc/q<Q>_fts.csv, the sets with the hypertrees under which they are candidates, and
 q<Q>_fts.json; these are generated, by make data, and not in git. Q is the log2 of the
 signatures; the default is the budget of parameters.json. The script needs numpy and nothing
 outside this repository: the sizes and costs are those of model/model.py, and the coverage
@@ -60,7 +60,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'model'))
 import model as M  # noqa: E402
 
-OUT = os.path.join(ROOT, os.path.dirname(M.bgs_path()))    # bgs_cc/
+OUT = os.path.join(ROOT, os.path.dirname(M.bgs_sets_path()))    # bgs_cc/
 Q_S_LOG2 = M.PARAMETERS['bgs_cc']['q_s_log2']    # --budget replaces it, in the workers too
 LAMBDA = M.PARAMETERS['security_bits']
 MAX_SIZE = M.PARAMETERS['stateless']['grid']['max_size']
@@ -573,6 +573,7 @@ def write_csv(store, rows, candidates, path):
 def write_candidates(store, rows, candidates, out, grain):
     """q<Q>_fts.csv, the candidates of step 2, and the .json beside it: what was searched
     and what was kept. Returns the counts of open_ends."""
+    os.makedirs(os.path.dirname(out), exist_ok=True)
     write_csv(store, rows, candidates, out)
     too_slow, not_searched = open_ends(store, rows)
     summary = {
@@ -640,7 +641,7 @@ def main():
     ap.add_argument('--sets', help='the sets of step 1 (default: bgs_cc/q<budget>_sets.csv)')
     ap.add_argument('--tables', default=os.path.join(OUT, 'tables.sqlite'),
                     help='the cache of the local tables')
-    ap.add_argument('--out', help='default: bgs_cc/q<budget>_fts.csv')
+    ap.add_argument('--out', help='default: build/bgs_cc/q<budget>_fts.csv')
     args = ap.parse_args()
 
     if args.frontier_only:

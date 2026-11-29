@@ -537,7 +537,7 @@ def _bgs_rows(relpath, trees):
 
 
 def bgs_fts_rows(q_s_log2=None):
-    """The few-time configurations of the candidates (bgs_cc/q<Q>_fts.csv), as
+    """The few-time configurations of the candidates (build/bgs_cc/q<Q>_fts.csv), as
     dicts with the BGS_FTS_FIELDS, 'bits', the search's cover bits, and
     'trees': per scheme the (d, w) of the hypertrees the search kept for the
     configuration."""

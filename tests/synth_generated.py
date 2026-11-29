@@ -145,7 +145,7 @@ def spx_csv_row(label, h, d, k, a, w, security):
 
 
 def bgs_candidates():
-    """bgs_cc/q<Q>_fts.csv and .json of every budget that has sets."""
+    """build/bgs_cc/q<Q>_fts.csv and .json of every budget that has sets."""
     try:
         import numpy  # noqa: F401
     except ImportError:

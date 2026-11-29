@@ -36,8 +36,8 @@ env:
     document/content/images/comparison_normalized.png
     document/content/images/ideal_candidate_balanced.png
     document/content/images/ideal_candidate_best.png
-    bgs_cc/q*_fts.csv
-    bgs_cc/q*_fts.json
+    build/bgs_cc/q*_fts.csv
+    build/bgs_cc/q*_fts.json
 
 jobs:
   generate:
