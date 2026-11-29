@@ -1,13 +1,14 @@
 """tests/model.py against tests/fixtures.json: the WOTS chain counts, SLH-DSA-128s,
 the stateless and stateful parameter sets, the report's variants, and BGS-CC
-against the tables of its paper."""
+against the tables of its paper and the files of its search."""
 import os
 import sys
+import tempfile
 from fractions import Fraction
 from math import floor
 
 import model as M
-from common import FIX, tuple_of
+from common import FIX, missing, tuple_of
 
 
 def test_wots_chain_counts():
@@ -149,8 +150,38 @@ def test_bgs_hypertree_with_fors():
         assert got == want, ((scheme, h, d, k, a, w, swn), got, want)
 
 
+def bgs_set_key(r):
+    return tuple(tuple(r[k]) if k == 'c' else r[k] for k in M.BGS_FTS_FIELDS)
+
+
+def test_bgs_sets():
+    """bgs_cc/q<Q>_sets.csv, the sets in git, of every budget: no set twice,
+    each at the security target by the search's own cover bits and of a code
+    the search lists as done, and the summary beside the file agrees. Where
+    the candidates are generated, each of them is one of the sets."""
+    grid, target = M.PARAMETERS['stateless']['grid'], M.PARAMETERS['security_bits']
+    budgets = M.bgs_budgets()
+    assert M.PARAMETERS['bgs_cc']['q_s_log2'] in budgets, budgets
+    for q in budgets:
+        rows, summary = M.bgs_sets_rows(q), M.bgs_sets_summary(q)
+        bits = {bgs_set_key(r): r['bits'] for r in rows}
+        assert len(bits) == len(rows) == summary['stored'], (q, len(bits), len(rows))
+        assert min(bits.values()) >= target, q
+        region = summary['region']
+        assert (region['q_s_log2'], region['security_bits'], region['max_size']) == \
+            (q, target, grid['max_size']), (q, region)
+        assert len(set(summary['codes'])) == len(summary['codes']), q
+        codes = {' '.join(map(str, r['c'])) + '|%d' % r['E'] for r in rows}
+        assert codes <= set(summary['codes']), (q, sorted(codes - set(summary['codes']))[:3])
+        for r in rows:
+            assert r['L'] == len(r['c']) - 1 and region['h'][0] <= r['h'] <= region['h'][1], (q, r)
+        if os.path.exists(os.path.join(M.ROOT, M.bgs_path(q))):
+            for r in M.bgs_fts_rows(q):
+                assert bits.get(bgs_set_key(r)) == r['bits'], (q, r)
+
+
 def bgs_file_rows(q_s_log2):
-    """The configurations of a budget's search after the checks every such file
+    """The candidates of a budget's search after the checks every such file
     has to pass: each is at the security target by its own search and comes
     with hypertrees of the grid, and the summary beside the file agrees."""
     rows = M.bgs_fts_rows(q_s_log2)
@@ -158,7 +189,7 @@ def bgs_file_rows(q_s_log2):
     seen = set()
     for r in rows:
         assert r['bits'] >= M.PARAMETERS['security_bits'], r
-        key = tuple(tuple(r[k]) if k == 'c' else r[k] for k in M.BGS_FTS_FIELDS)
+        key = bgs_set_key(r)
         assert key not in seen, key
         seen.add(key)
         assert any(r['trees'].values()), r
@@ -178,9 +209,11 @@ def bgs_file_rows(q_s_log2):
 
 
 def test_bgs_cover_bits():
-    """bgs_cc/, the search of the default budget: the file's own
+    """bgs_cc/, the candidates of the default budget: the file's own
     checks, and a sample of the cover bits re-evaluated here."""
     q_s_log2 = M.PARAMETERS['bgs_cc']['q_s_log2']
+    if missing(M.bgs_path(q_s_log2), M.bgs_path(q_s_log2, '.json')):
+        return
     rows = bgs_file_rows(q_s_log2)
     assert len(rows) == FIX['bgs_fts_count'], len(rows)
     bits = {tuple(tuple(r[k]) if k == 'c' else r[k] for k in M.BGS_FTS_FIELDS): r['bits']
@@ -193,11 +226,13 @@ def test_bgs_cover_bits():
 
 
 def test_bgs_other_budgets():
-    """The searches of the other budgets, where there are any: the file's own
+    """The candidates of the other budgets, where there are any: the file's own
     checks, and three configurations of each re-evaluated at its budget."""
     for q in M.bgs_budgets():
         if q == M.PARAMETERS['bgs_cc']['q_s_log2']:
             continue
+        if missing(M.bgs_path(q), M.bgs_path(q, '.json')):
+            return
         rows = bgs_file_rows(q)
         # near the target and with a small code, which keeps the test quick
         near = [r for r in rows
@@ -209,10 +244,12 @@ def test_bgs_other_budgets():
 
 
 def test_bgs_search():
-    """scripts/bgs_cc_search.py against its files, at the default budget and the two
-    outermost: for the code with the most sets in the file among those with a quick table,
-    once without chains and once with, step 1 of the search finds every set the file has of
-    that code, with the file's delta and cover bits."""
+    """scripts/bgs_cc_search.py against its files. Step 1, at the default budget and the
+    two outermost: for the code with the most sets in git among those with a quick table,
+    once without chains and once with, it finds every set the file has of that code, with
+    the file's delta and cover bits. The sets of the default budget are as step 1 leaves
+    them: in its order, none dropped for another. Step 2 on them gives the generated
+    candidates byte for byte, so those are the candidates of the current costs."""
     try:
         import numpy  # noqa: F401
     except ImportError:
@@ -221,10 +258,11 @@ def test_bgs_search():
     sys.path.insert(0, os.path.join(M.ROOT, 'scripts'))
     import bgs_cc_search as S
     budgets = M.bgs_budgets()
-    for q in sorted({M.PARAMETERS['bgs_cc']['q_s_log2'], budgets[0], budgets[-1]}):
-        region = M.bgs_search(q)['region']
+    default = M.PARAMETERS['bgs_cc']['q_s_log2']
+    for q in sorted({default, budgets[0], budgets[-1]}):
+        region = M.bgs_sets_summary(q)['region']
         by_code = {}
-        for r in M.bgs_fts_rows(q):
+        for r in M.bgs_sets_rows(q):
             by_code.setdefault((tuple(r['c']), r['E']), []).append(r)
         quick = [code for code in by_code if S.table_seconds(*code, 0.05) is not None]
         S.set_budget(q)
@@ -238,3 +276,16 @@ def test_bgs_search():
             for r in by_code[(c, E)]:
                 key = (r['K'], r['r'], r['u'], r['b'], r['h'], r['delta'])
                 assert found.get(key) == r['bits'], (q, c, E, key, found.get(key), r['bits'])
+    # reading the sets also compares the costs of the search with those the sets were kept under
+    store = S.Store(os.path.join(M.ROOT, M.bgs_sets_path(default)), None)
+    keep = S.staircase(store.I[:, 4], store.F[:, 0], store.F[:, 1], store.F[:, 2])
+    assert keep.tolist() == list(range(len(store.I))), 'the sets are not as step 1 leaves them'
+    if missing(M.bgs_path(default), M.bgs_path(default, '.json')):
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        S.frontier_only(default, out=os.path.join(tmp, 'fts.csv'), quiet=True)
+        for ext in ('.csv', '.json'):
+            with open(os.path.join(tmp, 'fts' + ext), 'rb') as now, \
+                    open(os.path.join(M.ROOT, M.bgs_path(default, ext)), 'rb') as generated:
+                assert now.read() == generated.read(), \
+                    M.bgs_path(default, ext) + ' is not what step 2 gives now: generate it again'

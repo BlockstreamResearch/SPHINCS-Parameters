@@ -35,6 +35,7 @@ derived:
 	$(PYTHON) $(ANALYSIS)/extremes_summary.py
 
 data:
+	$(PYTHON) scripts/bgs_cc_search.py --frontier-only --budget all
 	$(SAGE) scripts/export_site_data.sage
 
 figures:

@@ -1,5 +1,6 @@
 """The generated files, the sweep CSVs, site/data.json and the site/data-q*.json
-of the other budgets, against tests/model.py and the fixtures. Without them
+of the other budgets, against tests/model.py and the fixtures; the BGS-CC
+tables also need the generated candidates of bgs_cc/. Without them
 (make generate) these tests are skipped, or fail with GENERATED_REQUIRED=1."""
 import model as M
 from common import FIX, CSVS, DATA_JSON, BUDGET_JSON, missing, csv_rows, site_data, budget_data
@@ -170,6 +171,8 @@ def test_data_json_budgets():
                 assert got == want, (q, scheme, (h, dd, k, a, w, swn), got, want)
                 assert m['size'] < grid['max_size']
         if q in M.bgs_budgets():
+            if missing(M.bgs_path(q), M.bgs_path(q, '.json')):
+                return
             assert o['bgs_cc'] == M.bgs_site_data(q), q
         else:
             assert 'bgs_cc' not in o, q
@@ -206,7 +209,7 @@ def test_data_json_stateful():
 def test_data_json_bgs():
     """The BGS-CC tables: every few-time configuration of bgs_cc/,
     every hypertree of both schemes and the candidates against tests/model.py."""
-    if missing(DATA_JSON):
+    if missing(DATA_JSON, M.bgs_path(), M.bgs_path(ext='.json')):
         return
     d = site_data()
     if 'bgs_cc' not in d:

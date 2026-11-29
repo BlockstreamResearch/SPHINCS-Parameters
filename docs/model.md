@@ -200,15 +200,16 @@ weights it by s. For the parameter grid λ ≤ 1, and every term from r = 1 is s
 
 ## BGS-CC security
 
-`bgs_cc/` holds the parameter sets (h, K, L, r, b, u, c, E, Δ) of the candidates, one file per
-signature budget: a set is searched for one budget, and a budget without a search has no BGS-CC
-candidates. Their security is the coverage bound of the paper, eq. (28) with the tail of
-eq. (31): the probability that one encoding attempt is accepted and that earlier signatures
-already disclosed every value it must open. The search, `scripts/bgs_cc_search.py`, sets Δ, with at
-most three set bits, so that the bound is at most 2^−128.002, and evaluates it in floats over its
-whole region at once. `tests/model.py` evaluates the bound set by set, for the paper's Table 6 and
-for a sample of the sets, and `scripts/bgs_cc_check.py` does so for every set of a file. The two
-evaluations share the local table of a code, eqs. (21) to (24), and nothing after it.
+`bgs_cc/` holds the parameter sets (h, K, L, r, b, u, c, E, Δ) the search kept, one file per
+signature budget, and the candidates are generated from them: a set is searched for one budget,
+and a budget without a search has no BGS-CC candidates. Their security is the coverage bound of
+the paper, eq. (28) with the tail of eq. (31): the probability that one encoding attempt is
+accepted and that earlier signatures already disclosed every value it must open. The search,
+`scripts/bgs_cc_search.py`, sets Δ, with at most three set bits, so that the bound is at most
+2^−128.002, and evaluates it in floats over its whole region at once. `tests/model.py` evaluates
+the bound set by set, for the paper's Table 6 and for a sample of the sets, and
+`scripts/bgs_cc_check.py` does so for every set of a file. The two evaluations share the local
+table of a code, eqs. (21) to (24), and nothing after it.
 
 The stateless page evaluates the same bound for a BGS-CC candidate of your own, at the budget of
 its slider (`site/js/model.js`, tested against `tests/model.py`). It also notes when the counter
