@@ -30,7 +30,6 @@ import model as M  # noqa: E402
 
 M_CUT = 24                                     # as the search: the local table is exact up to here
 Q_TOP = 160                                    # the most signatures at one instance that are summed
-TARGET = M.PARAMETERS['security_bits']
 ROUNDING = 6e-4                                # the file rounds to 0.001
 SPARE = 150                                    # bits from which the values are not compared
 

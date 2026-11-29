@@ -360,8 +360,6 @@ function distanceColor(t) {
   return `hsl(${hue}, 70%, 50%)`;
 }
 
-const STEP_COLORS = ['#f87171', '#fb923c', '#facc15', '#a3e635', '#22d3ee'];
-
 function renderScatter(eliminatedAt, survivors, winner) {
   const canvas = document.getElementById('scatter');
   // Canvas pixels follow the device pixel ratio.
