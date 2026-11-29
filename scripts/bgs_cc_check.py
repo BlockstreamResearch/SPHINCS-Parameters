@@ -1,21 +1,24 @@
 #!/usr/bin/env python3
-"""Evaluates the coverage bound of every parameter set of bgs_cc/q<Q>_fts.csv
+"""Evaluates the coverage bound of every parameter set of bgs_cc/q<Q>_sets.csv
 again and compares it with the file's cover_bits. The local table of each code
 is the exact one of tests/model.py; the sums after it are those of its
-bgs_cover_bits, with numpy, set by set, and each table serves all the sets of
-its code. scripts/bgs_cc_search.py sums differently, over its whole region at
-once, so the two share the local table and nothing else.
+bgs_cover_bits, with numpy, and what depends on the code alone is computed once
+for all the sets of the code, of every budget asked for.
+scripts/bgs_cc_search.py sums differently, over its whole region at once, so
+the two share the local table and nothing else.
 
-    python3 scripts/bgs_cc_check.py [jobs [codes]] [--budget Q]
+    python3 scripts/bgs_cc_check.py [jobs [codes]] [--budget Q | --budget all]
 
 Needs numpy. The largest codes take a minute each; `codes` stops after that
 many, smallest first; --budget Q checks the sets of another budget than that
-of parameters.json. A set with more than 150 bits is only checked to have them:
-the tail bound used here stops near 2^-170, below the search's own.
+of parameters.json, --budget all those of every budget. A set with more than
+150 bits is only checked to have them: the tail bound used here stops near
+2^-170, below the search's own.
 """
 import os
 import sys
 import time
+from functools import lru_cache
 from math import exp, lgamma, log, log1p, log2
 from multiprocessing import get_context
 
@@ -26,23 +29,53 @@ sys.path.insert(0, os.path.join(ROOT, 'tests'))
 import model as M  # noqa: E402
 
 M_CUT = 24                                     # as the search: the local table is exact up to here
+Q_TOP = 160                                    # the most signatures at one instance that are summed
 TARGET = M.PARAMETERS['security_bits']
 ROUNDING = 6e-4                                # the file rounds to 0.001
 SPARE = 150                                    # bits from which the values are not compared
 
 
-def binom(n_max, p):
-    """rows[n][j] = Pr[Bin(n, p) = j]."""
-    rows = np.zeros((n_max + 1, n_max + 1))
+@lru_cache(maxsize=None)
+def binom(den):
+    """rows[n][j] = Pr[Bin(n, 1/den) = j] for n and j up to Q_TOP."""
+    p = 1 / den
+    rows = np.zeros((Q_TOP + 1, Q_TOP + 1))
     rows[0, 0] = 1.0
-    for n in range(1, n_max + 1):
+    for n in range(1, Q_TOP + 1):
         rows[n, 0] = rows[n - 1, 0] * (1 - p)
         rows[n, 1:] = rows[n - 1, 1:] * (1 - p) + rows[n - 1, :-1] * p
     return rows
 
 
-def cover_bits(cfg, f, q_s):
-    """M.bgs_cover_bits for one set at q_s signatures, given the local table f of its code."""
+class Code:
+    """What the bound needs of one code, whatever the set: the local table, and from it,
+    per number q of signatures at an instance, the matrix of one layer and the vector
+    after r layers. Both are built when a set first asks for them."""
+
+    def __init__(self, c, E):
+        f = np.array(M._bgs_local(list(c), E, M_CUT))
+        self.own = binom(2**(len(c) - 1))      # of n signatures at an owner, those at one leaf
+        self.a = self.own.copy()               # ... and the layer is covered
+        self.a[:, 0] = 0.0
+        self.a[1:M_CUT + 1, 1:M_CUT + 1] *= f[1:M_CUT + 1, 1:M_CUT + 1]
+        self.layers = {}
+
+    def reach(self, q, r):
+        if q not in self.layers:
+            step = np.zeros((q + 1, q + 1))
+            for j in range(1, q + 1):
+                step[j] = np.convolve(self.a[j, :j + 1], self.own[q - j, :q - j + 1])
+            vec = np.ones(q + 1)
+            vec[0] = 0.0
+            self.layers[q] = step, [vec]
+        step, vecs = self.layers[q]
+        while len(vecs) <= r:
+            vecs.append(step @ vecs[-1])
+        return vecs[r]
+
+
+def cover_bits(cfg, code, q_s):
+    """M.bgs_cover_bits for one set at q_s signatures, given the Code of its code."""
 
     def log_choose(q):
         return sum(log(q_s - i) for i in range(q)) - lgamma(q + 1)
@@ -54,25 +87,14 @@ def cover_bits(cfg, f, q_s):
         return min(0.0, log_choose(q + 1) - x * (q + 1) * log(2))
 
     q_max = 8
-    while q_max < 160 and log_tail(q_max) > -170 * log(2):
+    while q_max < Q_TOP and log_tail(q_max) > -170 * log(2):
         q_max += 1
-    own, first = binom(q_max, 1 / 2**L), binom(q_max, 1 / 2**u)
-    a = own.copy()
-    a[:, 0] = 0.0
-    top = min(M_CUT, q_max)
-    a[1:top + 1, 1:top + 1] *= f[1:top + 1, 1:top + 1]
+    first = binom(2**u)
     cover = np.zeros(q_max + 1)
     for q in range(1, q_max + 1):
-        step = np.zeros((q + 1, q + 1))
-        for j in range(1, q + 1):
-            step[j] = np.convolve(a[j, :j + 1], own[q - j, :q - j + 1])
-        vec = np.ones(q + 1)
-        vec[0] = 0.0
-        for _ in range(r):
-            vec = step @ vec
-        cover[q] = first[q, :q + 1] @ vec
+        cover[q] = first[q, :q + 1] @ code.reach(q, r)
     if K > 1:
-        cover = (binom(q_max, 1 / 2**b) @ cover) ** K
+        cover = (binom(2**b)[:q_max + 1, :q_max + 1] @ cover) ** K
     pmf = np.array([0.0] + [exp(log_choose(q) - x * q * log(2) + (q_s - q) * log1p(-2.0**-x))
                             for q in range(1, q_max + 1)])
     total = exp(log_tail(q_max)) + pmf @ cover
@@ -82,44 +104,52 @@ def cover_bits(cfg, f, q_s):
 
 
 def one_code(task):
-    (c, E), sets, q_s = task
-    f = np.array(M._bgs_local(list(c), E, M_CUT))
-    return [(cfg, cover_bits(cfg, f, q_s)) for cfg in sets]
+    """The cover bits of the sets of one code: (budget, set) for each."""
+    (c, E), sets = task
+    code = Code(c, E)
+    return [(budget, cfg, cover_bits(cfg, code, 2**budget)) for budget, cfg in sets]
 
 
 def main():
     args = sys.argv[1:]
-    budget = M.PARAMETERS['bgs_cc']['q_s_log2']
+    budgets = [M.PARAMETERS['bgs_cc']['q_s_log2']]
     if '--budget' in args:
         at = args.index('--budget')
-        budget = int(args[at + 1])
+        budgets = M.bgs_budgets() if args[at + 1] == 'all' else [int(args[at + 1])]
         del args[at:at + 2]
     jobs = int(args[0]) if args else os.cpu_count()
     groups = {}
-    for cfg in M.bgs_fts_rows(budget):
-        groups.setdefault((tuple(cfg['c']), cfg['E']), []).append(cfg)
+    for budget in budgets:
+        for cfg in M.bgs_sets_rows(budget):
+            groups.setdefault((tuple(cfg['c']), cfg['E']), []).append((budget, cfg))
     # cheapest tables first: a table costs about (codewords) * 2^(L + 1)
     codes = sorted(groups.items(), key=lambda g: M.bgs_code_size(g[0][0], g[0][1]) * 2**len(g[0][0]))
     if len(args) > 1:
         codes = codes[:int(args[1])]
-    start, done, worst, lowest, bad = time.time(), 0, 0.0, float('inf'), 0
+    start, done = time.time(), 0
+    stats = {budget: {'sets': 0, 'worst': 0.0, 'lowest': float('inf'), 'bad': 0} for budget in budgets}
     with get_context('spawn').Pool(jobs) as pool:    # spawn everywhere, so every system runs alike
-        for n, results in enumerate(pool.imap(one_code, [(code, sets, 2**budget)
-                                                         for code, sets in codes]), 1):
-            for cfg, bits in results:
+        for n, results in enumerate(pool.imap(one_code, codes), 1):
+            for budget, cfg, bits in results:
+                at = stats[budget]
                 done += 1
-                lowest = min(lowest, bits)
+                at['sets'] += 1
+                at['lowest'] = min(at['lowest'], bits)
                 if cfg['bits'] < SPARE:
-                    worst = max(worst, abs(bits - cfg['bits']))
+                    at['worst'] = max(at['worst'], abs(bits - cfg['bits']))
                 if bits < min(cfg['bits'], SPARE) - ROUNDING or (
                         cfg['bits'] < SPARE and abs(bits - cfg['bits']) > ROUNDING):
-                    bad += 1
-                    print('DIFFERS', {k: cfg[k] for k in M.BGS_FTS_FIELDS}, 'file', cfg['bits'], 'here', bits)
+                    at['bad'] += 1
+                    print('DIFFERS', f'2^{budget}', {k: cfg[k] for k in M.BGS_FTS_FIELDS},
+                          'file', cfg['bits'], 'here', bits)
             if n % 50 == 0 or n == len(codes):
                 print(f'{n}/{len(codes)} codes, {done} sets, {time.time() - start:.0f} s', flush=True)
-    print(f'2^{budget}: {done} sets: lowest {lowest:.4f} bits, largest difference to the file {worst:.5f} bits, '
-          f'{bad} below the file or off by more than {ROUNDING}')
-    return 1 if bad else 0
+    for budget, at in stats.items():
+        if at['sets']:
+            print(f"2^{budget}: {at['sets']} sets: lowest {at['lowest']:.4f} bits, largest difference "
+                  f"to the file {at['worst']:.5f} bits, {at['bad']} below the file or off by more "
+                  f"than {ROUNDING}")
+    return 1 if any(at['bad'] for at in stats.values()) else 0
 
 
 if __name__ == '__main__':

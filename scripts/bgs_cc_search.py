@@ -2,13 +2,18 @@
 """Searches the BGS-CC parameter sets of a signature budget for the explorer.
 
     python3 scripts/bgs_cc_search.py [--budget Q] [--jobs N]
+    python3 scripts/bgs_cc_search.py --frontier-only [--budget Q | --budget all]
 
-It writes bgs_cc/q<Q>_fts.csv, the parameter sets with the hypertrees under which they are
-candidates, and bgs_cc/q<Q>_fts.json, what was searched. Q is the log2 of the signatures; the
-default is the budget of parameters.json. It needs numpy and nothing outside this repository:
-the sizes and costs are those of tests/model.py, and the coverage bound of the paper (Ren and
-Yu, ePrint 2026/2502, eqs. (21) to (31)) is evaluated here in floats, on the exact local table
-of tests/model.py. docs/bgs_cc.md says what the files rest on.
+The search has two steps and two pairs of files, all in bgs_cc/. Step 1 depends on BGS-CC
+alone and writes q<Q>_sets.csv, the parameter sets it keeps, and q<Q>_sets.json, what was
+searched; both are in git. Step 2 depends on the hypertrees of the explorer and writes
+q<Q>_fts.csv, the sets with the hypertrees under which they are candidates, and
+q<Q>_fts.json; these are generated, by make data, and not in git. Q is the log2 of the
+signatures; the default is the budget of parameters.json. The script needs numpy and nothing
+outside this repository: the sizes and costs are those of tests/model.py, and the coverage
+bound of the paper (Ren and Yu, ePrint 2026/2502, eqs. (21) to (31)) is evaluated here in
+floats, on the exact local table of tests/model.py. docs/bgs_cc.md says what the files rest
+on.
 
 The region: codes c = (first, middle x (L - 1), last) with capacities 0 to 4 and L up to 8,
 then the neighbours of the codes that matter, one step in one capacity away; K up to 8, r up
@@ -27,9 +32,9 @@ above 72. delta is the largest threshold, of at most three set bits, that keeps 
    verification; SigGen and rho count as equal within --grain. A smaller size with a smaller
    rho is also a smaller SigVer, so SigVer needs no pass of its own.
 
-The sets of step 1 stay in bgs_cc/q<Q>_fts_store.npz (not in git), with the codes already
-done, so a run that stops can be started again, and step 2 can be repeated with
---frontier-only. A run on a finished store goes one round of neighbours further. The local
+q<Q>_sets.json lists the codes already done, so a run that stops can be started again, and a
+run on finished sets goes one round of neighbours further. --frontier-only repeats step 2
+from the sets, in seconds: that is all a change of the hypertree costs needs. The local
 tables of the codes are cached in bgs_cc/tables.sqlite (not in git); they do not depend on the
 budget. A budget took 10 to 30 minutes on a laptop once the tables were there, and the tables
 of the first 14,000 codes about four hours.
@@ -78,9 +83,9 @@ def set_budget(q_s_log2):
     Q_S_LOG2 = q_s_log2
 
 
-def heights_searched():
+def heights_searched(q_s_log2=None):
     """The hypertree heights of the region, moved along with the budget."""
-    shift = Q_S_LOG2 - REGION_Q
+    shift = (Q_S_LOG2 if q_s_log2 is None else q_s_log2) - REGION_Q
     return np.arange(max(1, H_REGION[0] + shift), min(H_MAX, H_REGION[1] + shift) + 1)
 
 
@@ -228,20 +233,43 @@ def staircase(h, size, sign, verify):
     return order[np.r_[True, adj[1:] < run[:-1]]]
 
 
+def code_bits(N, K):
+    """Per r: ceil(log2 N^(r K)), and eta, the share of the codeword choices in 2^that."""
+    powers = [N ** (r * K) for r in range(R_MAX + 1)]
+    bits = [(x - 1).bit_length() for x in powers]
+    return np.array(bits), np.array([x / 2**e for x, e in zip(powers, bits)])
+
+
+def set_costs(c, E, K, r, u, b, h, delta, ell_n, eta):
+    """Size, signing and verification of the few-time signature, eqs. (17) to (19), for sets
+    of one code and one K; ell_n and eta are code_bits(N, K). Signing is the expected value,
+    in floats; tests/model.py rounds the counter search up."""
+    n, L = M.N, len(c) - 1
+    t = 2**L
+    J = t * (c[L] + 3) + sum(2**(d + 1) * c[d] for d in range(L)) - 1
+    per_layer = E + sum(c[:L]) + L + 1           # verification calls of a layer, eq. (19)
+    G0 = (2.0**u + (r - 1) * t) * J + 2.0**u     # one bucket of one coordinate, eq. (15), plus 1
+    tau = delta * eta[r] / 2.0**32               # the acceptance of delta, as solve_delta
+    size = 4 + n * K * (b + u + r * (L + 1))                                       # eq. (17)
+    blocks = -(-(32 + h + K * (b + u + r * L) + ell_n[r]) // (8 * n))
+    sign = K * 2.0**b * G0 - 1 + 1 / tau + (blocks - 1) / eta[r]                   # eq. (18)
+    verify = blocks + K * (b + u + r * per_layer) + K - 1                          # eq. (19)
+    return size, sign, verify
+
+
 def code_sets(task):
     """Step 1 for one code. Returns (c, E, the table if new, ints, floats, counts): the ints
     are (K, r, u, b, h, delta), the floats (size, signing, verification, cover bits), the
     counts the (K, r, u, b, h) looked at and those with a delta and within the bounds."""
     c, E, blob, (sign_cap, kmax) = task
-    n, L = M.N, len(c) - 1
+    L = len(c) - 1
     f = np.frombuffer(blob).reshape(M_CUT + 1, M_CUT + 1) if blob else local_table(c, E)
     C = cover_curves(f, L)
     W, tail = instance_load(Q_S_LOG2)
     N, t = M.bgs_code_size(c, E), 2**L
     J = t * (c[L] + 3) + sum(2**(d + 1) * c[d] for d in range(L)) - 1
-    per_layer = E + sum(c[:L]) + L + 1           # verification calls of a layer, eq. (19)
     rr, uu = np.arange(R_MAX + 1)[:, None], np.arange(U_MAX + 1)[None, :]
-    G0 = (2.0**uu + (rr - 1) * t) * J + 2.0**uu  # one bucket of one coordinate, eq. (15), plus 1
+    G0 = (2.0**uu + (rr - 1) * t) * J + 2.0**uu  # as set_costs, to tell when a b is past the cap
     out_i, out_f, counts = [], [], [0, 0]
     heights = heights_searched()
     cells = (R_MAX - 1) * (U_MAX + 1) * len(heights)             # (r, u, h) per K and b
@@ -249,30 +277,21 @@ def code_sets(task):
     def emit(K, r, u, b, h, delta, tau, raw, ell_n, eta):
         ok = (h >= heights[0]) & (h <= heights[-1])
         r, u, b, h, delta, tau, raw = (a[ok] for a in (r, u, b, h, delta, tau, raw))
-        size = 4 + n * K * (b + u + r * (L + 1))                                   # eq. (17)
-        blocks = -(-(32 + h + K * (b + u + r * L) + ell_n[r]) // (8 * n))
-        sign = K * 2.0**b * G0[r, u] - 1 + 1 / tau + (blocks - 1) / eta[r]         # eq. (18)
+        size, sign, verify = set_costs(c, E, K, r, u, b, h, delta, ell_n, eta)
         ok = (size + MIN_HYPERTREE(h) < MAX_SIZE) & (sign <= sign_cap)
         counts[1] += int(ok.sum())
         if not ok.any():
             return
-        r, u, b, h, delta, tau, raw, size, blocks, sign = (
-            a[ok] for a in (r, u, b, h, delta, tau, raw, size, blocks, sign))
-        verify = blocks + K * (b + u + r * per_layer) + K - 1                      # eq. (19)
+        r, u, b, h, delta, tau, raw, size, sign, verify = (
+            a[ok] for a in (r, u, b, h, delta, tau, raw, size, sign, verify))
         keep = staircase(h, size, sign, verify)
         out_i.append(np.stack([np.full(len(r), K), r, u, b, h, delta], axis=1)[keep])
         out_f.append(np.stack([size, sign, verify, -np.log2(tau * raw)], axis=1)[keep])
 
-    def code_bits(K):
-        """Per r: ceil(log2 N^(r K)), and eta, the share of the codeword choices in 2^that."""
-        powers = [N ** (r * K) for r in range(R_MAX + 1)]
-        bits = [(x - 1).bit_length() for x in powers]
-        return np.array(bits), np.array([x / 2**e for x, e in zip(powers, bits)])
-
     bs = np.arange(B_MAX + 1)
     with np.errstate(divide='ignore', over='ignore', invalid='ignore'):
         # K = 1: the bound sees h and b only as h + b
-        ell_n, eta = code_bits(1)
+        ell_n, eta = code_bits(N, 1)
         raw = C @ W.T + tail
         delta, tau = solve_delta(raw, eta[:, None, None])
         delta[:2] = 0                            # r >= 2
@@ -284,7 +303,7 @@ def code_sets(task):
         # K > 1: the buckets thin each coordinate, eq. (27); the K coordinates share the address
         thinned, power = {}, {}                  # per b: C over the buckets of one coordinate,
         for K in range(2, kmax + 1):             # and its K-th power, built up as K grows
-            ell_n, eta = code_bits(K)
+            ell_n, eta = code_bits(N, K)
             for b in bs.tolist():
                 if K * 2.0**b * G0[2, 0] > sign_cap:
                     break                        # a b that is past the cap stays past it for larger K
@@ -307,11 +326,32 @@ def code_sets(task):
     return c, E, new, I[keep], F[keep], counts
 
 
+SETS_FIELDS = ['h', 'K', 'L', 'r', 'b', 'u', 'c', 'E', 'delta', 'cover_bits']
+OPTIONS = ('sign_cap', 'kmax', 'max_size', 'q_s_log2', 'security_bits')
+FAMILY = ('lmax', 'cmax', 'max_code_seconds', 'rounds')
+
+
+def region_limits(q_s_log2):
+    """The limits of the region that are fixed in this script."""
+    heights = heights_searched(q_s_log2)
+    return {'r_max': R_MAX, 'u_max': U_MAX, 'b_max': B_MAX,
+            'h': [int(heights[0]), int(heights[-1])], 'm_cut': M_CUT}
+
+
+def totals(F):
+    """The sums of size, signing and verification over the sets: they tell when set_costs
+    has changed since the sets were kept."""
+    return {'size': int(F[:, 0].sum()), 'signing': float(F[:, 1].sum()),
+            'verification': int(F[:, 2].sum())}
+
+
 class Store:
     """The sets of step 1, with the codes they belong to, the codes already done, the counts
     of what was looked at, and the options: those the sets depend on, which a later run has
     to repeat, and those of the code family, which it may widen, with the rounds of
-    neighbours done so far."""
+    neighbours done so far. On disk the sets are the rows of `path`, a CSV in the order step
+    1 leaves them in, by height, size and signing; the rest is in the .json beside it. Size,
+    signing and verification are not in the file: set_costs gives them."""
 
     def __init__(self, path, options):
         self.path, self.options, self.family = path, options, {}
@@ -319,22 +359,57 @@ class Store:
         self.I, self.F, self.owner = np.zeros((0, 6), np.int64), np.zeros((0, 4)), np.zeros(0, np.int64)
         self.new, self.pending = [], 0
         if os.path.exists(path):
-            with np.load(path) as z:
-                saved = json.loads(str(z['options']))
-                if options is None:
-                    self.options = saved
-                elif saved != options:
-                    raise SystemExit(f'{path} was made with {saved}, this run asks for {options}.\n'
-                                     'Use the same options, or another --store.')
-                self.I, self.F, self.owner = z['I'], z['F'], z['owner']
-                self.codes = [(tuple(c), E) for c, E in json.loads(str(z['codes']))]
-                self.done = {(tuple(c), E) for c, E in json.loads(str(z['done']))}
-                self.counts = json.loads(str(z['counts']))
-                self.family = json.loads(str(z['family']))
-                if 'refine' in self.family:      # a store of the first version
-                    self.family['rounds'] = self.family.pop('refine')
+            self.load(options)
         elif options is None:
             raise SystemExit(f'{path} does not exist: run the search first')
+
+    @property
+    def summary(self):
+        return os.path.splitext(self.path)[0] + '.json'
+
+    def load(self, options):
+        with open(self.summary) as fh:
+            saved = json.load(fh)
+        region = {key: saved['region'][key] for key in OPTIONS}
+        if options is None:
+            self.options = region
+        elif region != options:
+            raise SystemExit(f'{self.path} was made with {region}, this run asks for {options}.\n'
+                             'Use the same options, or another --sets.')
+        self.family = {key: saved['region'][key] for key in FAMILY}
+        self.counts = [saved['parameter_sets'], saved['within_bounds']]
+        self.done = {code_of(text) for text in saved['codes']}
+        index, ints, owner, bits = {}, [], [], []
+        with open(self.path, newline='') as fh:
+            reader = csv.reader(fh)
+            assert next(reader) == SETS_FIELDS, self.path
+            for h, K, L, r, b, u, c, E, delta, cover_bits in reader:
+                code = (tuple(int(x) for x in c.split()), int(E))
+                assert len(code[0]) == int(L) + 1, (self.path, c, L)
+                owner.append(index.setdefault(code, len(index)))
+                ints.append((int(K), int(r), int(u), int(b), int(h), int(delta)))
+                bits.append(float(cover_bits))
+        assert len(ints) == saved['stored'], (self.path, len(ints), saved['stored'])
+        self.codes = list(index)
+        self.I = np.array(ints, np.int64).reshape(-1, 6)
+        self.owner = np.array(owner, np.int64)
+        self.F = np.zeros((len(ints), 4))
+        self.F[:, 3] = bits
+        by_code = np.argsort(self.owner, kind='stable')
+        ends = np.cumsum(np.bincount(self.owner, minlength=len(self.codes)))
+        for k, (c, E) in enumerate(self.codes):
+            rows = by_code[ends[k - 1] if k else 0:ends[k]]
+            N = M.bgs_code_size(c, E)
+            for K in np.unique(self.I[rows, 0]).tolist():
+                at = rows[self.I[rows, 0] == K]
+                _, r, u, b, h, delta = self.I[at].T
+                costs = set_costs(c, E, K, r, u, b, h, delta, *code_bits(N, K))
+                self.F[at, :3] = np.stack(costs, axis=1)
+        now, then = totals(self.F), saved['totals']
+        if not ((now['size'], now['verification']) == (then['size'], then['verification'])
+                and math.isclose(now['signing'], then['signing'], rel_tol=1e-9)):
+            raise SystemExit(f'{self.path} was kept under other costs of the few-time signature '
+                             f'({then}, now {now}): run the search again')
 
     def add(self, c, E, I, F, counts):
         self.done.add((c, E))
@@ -357,12 +432,40 @@ class Store:
 
     def save(self):
         self.prune()
-        tmp = self.path + '.tmp.npz'
-        np.savez_compressed(tmp, I=self.I, F=self.F, owner=self.owner,
-                            codes=json.dumps(self.codes), done=json.dumps(sorted(self.done)),
-                            counts=json.dumps(self.counts), options=json.dumps(self.options),
-                            family=json.dumps(self.family))
-        os.replace(tmp, self.path)
+        q_s_log2 = self.options['q_s_log2']
+        saved = {
+            'parameter_sets': self.counts[0],    # (code, K, r, u, b, h) looked at
+            'within_bounds': self.counts[1],     # of them: a delta exists, size and signing fit
+            'stored': len(self.I),               # left by step 1: the rows of the CSV
+            'totals': totals(self.F),            # of size, signing and verification, see totals
+            'region': dict(self.options, **self.family, **region_limits(q_s_log2)),
+            'grain': GRAIN,
+            'margin_bits': MARGIN,
+            'codes': [code_text(code) for code in sorted(self.done)],    # the codes done
+        }
+        with open(self.path + '.tmp', 'w', newline='') as fh:
+            writer = csv.writer(fh, lineterminator='\n')
+            writer.writerow(SETS_FIELDS)
+            for (K, r, u, b, h, delta), k, bits in zip(self.I.tolist(), self.owner.tolist(),
+                                                       self.F[:, 3].tolist()):
+                c, E = self.codes[k]
+                writer.writerow([h, K, len(c) - 1, r, b, u, ' '.join(map(str, c)), E, delta,
+                                 round(bits, 3)])
+        with open(self.summary + '.tmp', 'w') as fh:
+            json.dump(saved, fh, indent=1)
+            fh.write('\n')
+        os.replace(self.path + '.tmp', self.path)
+        os.replace(self.summary + '.tmp', self.summary)
+
+
+def code_text(code):
+    """A code in the .json of the sets: its capacities as in the CSV, then '|' and E."""
+    return ' '.join(map(str, code[0])) + '|' + str(code[1])
+
+
+def code_of(text):
+    c, E = text.split('|')
+    return tuple(int(x) for x in c.split()), int(E)
 
 
 def unbeaten(size, sign, rho, keygen, grain):
@@ -467,10 +570,58 @@ def write_csv(store, rows, candidates, path):
             writer.writerow([h, K, L, r, b, u, ' '.join(map(str, c)), E, delta, bits] + per_scheme)
 
 
+def write_candidates(store, rows, candidates, out, grain):
+    """q<Q>_fts.csv, the candidates of step 2, and the .json beside it: what was searched
+    and what was kept. Returns the counts of open_ends."""
+    write_csv(store, rows, candidates, out)
+    too_slow, not_searched = open_ends(store, rows)
+    summary = {
+        'codes': len(store.done),
+        'parameter_sets': store.counts[0],       # (code, K, r, u, b, h) looked at
+        'within_bounds': store.counts[1],        # of them: a delta exists, size and signing fit
+        'stored': len(store.I),                  # left by step 1
+        'sets': len(rows),
+        'candidates': {scheme: len(found) for scheme, found in candidates.items()},
+        'too_slow': too_slow,                    # codes left out: the table takes too long
+        'not_searched': not_searched,            # codes another run would search
+        'region': dict(store.options, **store.family, **region_limits(store.options['q_s_log2'])),
+        'grain': [GRAIN, grain],
+        'margin_bits': MARGIN,
+    }
+    with open(os.path.splitext(out)[0] + '.json', 'w') as fh:
+        json.dump(summary, fh, indent=1)
+        fh.write('\n')
+    return too_slow, not_searched
+
+
+def frontier_only(budget, grain=GRAIN, sets=None, out=None, quiet=False):
+    """Step 2 for a budget, from its sets: writes q<Q>_fts.csv and .json, and returns the
+    number of sets and, per scheme, of candidates."""
+    start = time.time()
+    store = Store(sets or os.path.join(ROOT, M.bgs_sets_path(budget)), None)
+    asked = {'q_s_log2': budget, 'max_size': MAX_SIZE, 'security_bits': LAMBDA}
+    kept = {key: store.options[key] for key in asked}
+    if kept != asked:
+        raise SystemExit(f'{store.path} was searched for {kept}, parameters.json asks for {asked}: '
+                         'run the search again')
+    if not len(store.I):
+        raise SystemExit(f'{store.path}: no set is within the bounds')
+    rows, candidates = frontier(store, grain)
+    out = out or os.path.join(ROOT, M.bgs_path(budget))
+    write_candidates(store, rows, candidates, out, grain)
+    counts = {scheme: len(found) for scheme, found in candidates.items()}
+    if not quiet:
+        print(f'2^{budget}: {len(rows):,} of {len(store.I):,} sets in the candidates nothing '
+              f'beats ({", ".join(f"{s} {n:,}" for s, n in counts.items())}), '
+              f'{time.time() - start:.0f} s, wrote {os.path.relpath(out, ROOT)}', flush=True)
+    return len(rows), counts
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument('--budget', type=int, default=Q_S_LOG2,
-                    help='log2 of the signatures to search for (default: that of parameters.json)')
+    ap.add_argument('--budget', default=str(Q_S_LOG2),
+                    help='log2 of the signatures to search for (default: that of parameters.json);\n'
+                         'with --frontier-only also "all": every budget that has sets')
     ap.add_argument('--jobs', type=int, default=os.cpu_count())
     ap.add_argument('--sign-cap', type=float, default=27,
                     help='log2 of the compressions a few-time signature may take to sign')
@@ -485,19 +636,34 @@ def main():
                     help='step 2: SigGen and rho closer than this count as equal')
     ap.add_argument('--codes', type=int,
                     help='stop each round after this many codes, cheapest first (a trial run)')
-    ap.add_argument('--frontier-only', action='store_true', help='repeat step 2 from the stored sets')
-    ap.add_argument('--store', help='the sets of step 1 (default: bgs_cc/q<budget>_fts_store.npz)')
+    ap.add_argument('--frontier-only', action='store_true', help='repeat step 2 from the sets')
+    ap.add_argument('--sets', help='the sets of step 1 (default: bgs_cc/q<budget>_sets.csv)')
     ap.add_argument('--tables', default=os.path.join(OUT, 'tables.sqlite'),
                     help='the cache of the local tables')
     ap.add_argument('--out', help='default: bgs_cc/q<budget>_fts.csv')
     args = ap.parse_args()
-    args.store = args.store or os.path.join(OUT, f'q{args.budget}_fts_store.npz')
-    args.out = args.out or os.path.join(OUT, f'q{args.budget}_fts.csv')
+
+    if args.frontier_only:
+        if args.budget == 'all':
+            if args.sets or args.out:
+                ap.error('--sets and --out go with one budget')
+            budgets = M.bgs_budgets()
+        else:
+            budgets = [int(args.budget)]
+        for budget in budgets:
+            frontier_only(budget, args.grain, args.sets, args.out)
+        return
+
+    if args.budget == 'all':
+        ap.error('--budget all goes with --frontier-only')
+    args.budget = int(args.budget)
+    args.sets = args.sets or os.path.join(ROOT, M.bgs_sets_path(args.budget))
+    args.out = args.out or os.path.join(ROOT, M.bgs_path(args.budget))
 
     set_budget(args.budget)
     region = {'sign_cap': args.sign_cap, 'kmax': args.kmax, 'max_size': MAX_SIZE,
               'q_s_log2': Q_S_LOG2, 'security_bits': LAMBDA}
-    store = Store(args.store, None if args.frontier_only else region)
+    store = Store(args.sets, region)
     start = time.time()
 
     def step2(label):
@@ -509,84 +675,62 @@ def main():
               f'{time.time() - start:.0f} s', flush=True)
         return rows, candidates
 
-    if args.frontier_only:
-        rows, candidates = step2('stored sets')
-    else:
-        db = sqlite3.connect(args.tables)
-        db.execute('CREATE TABLE IF NOT EXISTS f (key TEXT PRIMARY KEY, data BLOB)')
-        cached = dict(db.execute('SELECT key, data FROM f'))
+    db = sqlite3.connect(args.tables)
+    db.execute('CREATE TABLE IF NOT EXISTS f (key TEXT PRIMARY KEY, data BLOB)')
+    cached = dict(db.execute('SELECT key, data FROM f'))
 
-        def cache_key(c, E):
-            return f"{','.join(map(str, c))}|{E}|{M_CUT}"
+    def cache_key(c, E):
+        return f"{','.join(map(str, c))}|{E}|{M_CUT}"
 
-        def tasks(codes):                        # runs in a thread of the pool
-            for c, E in codes:
-                yield c, E, cached.get(cache_key(c, E)), (2.0**args.sign_cap, args.kmax)
+    def tasks(codes):                            # runs in a thread of the pool
+        for c, E in codes:
+            yield c, E, cached.get(cache_key(c, E)), (2.0**args.sign_cap, args.kmax)
 
-        store.family = {'lmax': max(args.lmax, store.family.get('lmax', 0)),
-                        'cmax': max(args.cmax, store.family.get('cmax', 0)),
-                        'max_code_seconds': args.max_code_seconds,
-                        'rounds': store.family.get('rounds', 0)}
-        todo = set(code_family(store.family['lmax'], store.family['cmax']))
-        # spawn on every system: the workers take the budget when they start
-        with multiprocessing.get_context('spawn').Pool(args.jobs, set_budget, (args.budget,)) as pool:
-            for rnd in range(args.refine + 1):
-                costs = {code: table_seconds(*code, args.max_code_seconds) for code in todo}
-                codes = sorted((code for code, cost in costs.items() if cost is not None),
-                               key=lambda code: (costs[code], code))
-                if args.codes:
-                    codes = codes[:args.codes]
-                codes = [code for code in codes if code not in store.done]
-                if rnd and not codes:
-                    break
-                if codes:
-                    new = [code for code in codes if cache_key(*code) not in cached]
-                    print(f'round {rnd}: {len(codes):,} codes, {len(new):,} tables to compute (about '
-                          f'{sum(costs[code] for code in new) / 3600:.1f} core hours)', flush=True)
-                    saved = time.time()
-                    for n, (c, E, blob, I, F, counts) in enumerate(
-                            pool.imap_unordered(code_sets, tasks(codes)), 1):
-                        if blob:
-                            db.execute('INSERT OR REPLACE INTO f VALUES (?, ?)',
-                                       (cache_key(c, E), blob))
-                            cached[cache_key(c, E)] = blob
-                        store.add(c, E, I, F, counts)
-                        if n == len(codes) or (n % 50 == 0 and time.time() - saved > 300):
-                            db.commit()
-                            store.save()
-                            saved = time.time()
-                            print(f'  {n:,}/{len(codes):,} codes, {len(store.I):,} sets kept, '
-                                  f'{time.time() - start:.0f} s', flush=True)
-                if rnd and not args.codes:
-                    store.family['rounds'] += 1
-                store.save()
-                rows, candidates = step2(f'after round {rnd}')
-                todo = {nb for k in set(store.owner[rows].tolist())
-                        for nb in code_neighbours(*store.codes[k])}
+    store.family = {'lmax': max(args.lmax, store.family.get('lmax', 0)),
+                    'cmax': max(args.cmax, store.family.get('cmax', 0)),
+                    'max_code_seconds': args.max_code_seconds,
+                    'rounds': store.family.get('rounds', 0)}
+    todo = set(code_family(store.family['lmax'], store.family['cmax']))
+    # spawn on every system: the workers take the budget when they start
+    with multiprocessing.get_context('spawn').Pool(args.jobs, set_budget, (args.budget,)) as pool:
+        for rnd in range(args.refine + 1):
+            costs = {code: table_seconds(*code, args.max_code_seconds) for code in todo}
+            codes = sorted((code for code, cost in costs.items() if cost is not None),
+                           key=lambda code: (costs[code], code))
+            if args.codes:
+                codes = codes[:args.codes]
+            codes = [code for code in codes if code not in store.done]
+            if rnd and not codes:
+                break
+            if codes:
+                new = [code for code in codes if cache_key(*code) not in cached]
+                print(f'round {rnd}: {len(codes):,} codes, {len(new):,} tables to compute (about '
+                      f'{sum(costs[code] for code in new) / 3600:.1f} core hours)', flush=True)
+                saved = time.time()
+                for n, (c, E, blob, I, F, counts) in enumerate(
+                        pool.imap_unordered(code_sets, tasks(codes)), 1):
+                    if blob:
+                        db.execute('INSERT OR REPLACE INTO f VALUES (?, ?)',
+                                   (cache_key(c, E), blob))
+                        cached[cache_key(c, E)] = blob
+                    store.add(c, E, I, F, counts)
+                    if n == len(codes) or (n % 50 == 0 and time.time() - saved > 300):
+                        db.commit()
+                        store.save()
+                        saved = time.time()
+                        print(f'  {n:,}/{len(codes):,} codes, {len(store.I):,} sets kept, '
+                              f'{time.time() - start:.0f} s', flush=True)
+            if rnd and not args.codes:
+                store.family['rounds'] += 1
+            store.save()
+            rows, candidates = step2(f'after round {rnd}')
+            todo = {nb for k in set(store.owner[rows].tolist())
+                    for nb in code_neighbours(*store.codes[k])}
 
-    write_csv(store, rows, candidates, args.out)
-    too_slow, not_searched = open_ends(store, rows)
-    heights = heights_searched()
-    summary = {
-        'codes': len(store.done),
-        'parameter_sets': store.counts[0],       # (code, K, r, u, b, h) looked at
-        'within_bounds': store.counts[1],        # of them: a delta exists, size and signing fit
-        'stored': len(store.I),                  # left by step 1
-        'sets': len(rows),
-        'candidates': {scheme: len(found) for scheme, found in candidates.items()},
-        'too_slow': too_slow,                    # codes left out: the table takes too long
-        'not_searched': not_searched,            # codes another run would search
-        'region': dict(store.options, **store.family, r_max=R_MAX, u_max=U_MAX, b_max=B_MAX,
-                       h=[int(heights[0]), int(heights[-1])], m_cut=M_CUT),
-        'grain': [GRAIN, args.grain],
-        'margin_bits': MARGIN,
-    }
-    with open(os.path.splitext(args.out)[0] + '.json', 'w') as fh:
-        json.dump(summary, fh, indent=1)
-        fh.write('\n')
+    too_slow, not_searched = write_candidates(store, rows, candidates, args.out, args.grain)
     print(f'{len(store.done):,} codes searched, {store.family["rounds"]} rounds of neighbours, '
           f'{too_slow:,} codes too slow, {not_searched:,} more for another run; '
-          f'{len(store.I):,} sets stored in {store.path}')
+          f'{len(store.I):,} sets kept in {store.path}')
     print(f'wrote {len(rows):,} sets to {args.out}')
 
 

@@ -5,8 +5,7 @@ node_modules/
 # Sage's preparsed copy of every script it runs
 *.sage.py
 
-# what scripts/bgs_cc_search.py keeps between runs: the sets of step 1 and the local tables
-bgs_cc/*.npz
+# the local tables scripts/bgs_cc_search.py keeps between runs
 bgs_cc/tables.sqlite
 
 # make generate
@@ -17,6 +16,8 @@ analysis/global_X_thresholds.csv
 analysis/master_extremes_summary.csv
 site/data.json
 site/data-q*.json
+bgs_cc/q*_fts.csv
+bgs_cc/q*_fts.json
 document/content/images/
 
 # The report's LaTeX build; CI publishes the PDF as site/report.pdf

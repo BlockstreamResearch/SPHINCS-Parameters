@@ -2,8 +2,10 @@
 """Writes the generated files, the sweep CSVs, site/data.json and the
 site/data-q*.json of the other budgets, from tests/model.py instead of Sage,
 so the tests of those files run without Sage. The security bits come from the
-stateless page's JavaScript, those of BGS-CC from bgs_cc/. The
-PORS+FP pools need Sage and are left out.
+stateless page's JavaScript. The BGS-CC candidates of bgs_cc/ are generated
+too, by step 2 of scripts/bgs_cc_search.py from the sets in git, which needs
+numpy; their security bits are those of the search. The PORS+FP pools need
+Sage and are left out.
 make check-local runs:
 
   python3 tests/synth_generated.py
@@ -142,7 +144,20 @@ def spx_csv_row(label, h, d, k, a, w, security):
     }
 
 
+def bgs_candidates():
+    """bgs_cc/q<Q>_fts.csv and .json of every budget that has sets."""
+    try:
+        import numpy  # noqa: F401
+    except ImportError:
+        sys.exit('numpy is required (scripts/bgs_cc_search.py selects the BGS-CC candidates)')
+    sys.path.insert(0, os.path.join(ROOT, 'scripts'))
+    import bgs_cc_search
+    for q in M.bgs_budgets():
+        bgs_cc_search.frontier_only(q)
+
+
 def main():
+    bgs_candidates()
     all_sec, std_sec = security_from_page(sorted(set(BUDGETS) | {GRID['q_s_log2']}))
     sec = all_sec[GRID['q_s_log2']]
     passing = {t for t, bits in sec.items() if bits >= P['security_bits']}

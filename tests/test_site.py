@@ -130,6 +130,8 @@ def test_site_bgs():
     tests/model.py on every few-time configuration of bgs_cc/ and
     every hypertree, and the pools the page builds from site/data.json, with
     and without the non-standard w."""
+    if missing(M.bgs_path()):
+        return
     js = page_js('stateless.html')
     heights = {r['h'] for r in M.bgs_fts_rows()}
     hts = {s: M.bgs_hypertrees(s, heights) for s in M.BGS_SCHEMES}

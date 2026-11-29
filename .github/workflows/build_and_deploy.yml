@@ -36,6 +36,8 @@ env:
     document/content/images/comparison_normalized.png
     document/content/images/ideal_candidate_balanced.png
     document/content/images/ideal_candidate_best.png
+    bgs_cc/q*_fts.csv
+    bgs_cc/q*_fts.json
 
 jobs:
   generate:
@@ -52,7 +54,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ env.GENERATED_PATHS }}
-          key: generated-v1-${{ hashFiles('model/*.sage', 'scripts/*.sage', 'third_party/*.py', 'bgs_cc/*', 'analysis/*.py', 'Makefile', 'parameters.json') }}
+          key: generated-v1-${{ hashFiles('model/*.sage', 'scripts/*.sage', 'third_party/*.py', 'bgs_cc/*', 'analysis/*.py', 'Makefile', 'parameters.json', 'scripts/*.py', 'tests/model.py') }}
 
       - name: Generate (sweeps, derived tables, data.json, figures)
         if: steps.cache.outputs.cache-hit != 'true'

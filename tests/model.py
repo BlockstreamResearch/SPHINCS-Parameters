@@ -496,37 +496,68 @@ def bgs_key(key):
 
 
 def bgs_path(q_s_log2=None, ext='.csv'):
-    """The file of the BGS-CC search for a signature budget, by default that
-    of parameters.json, relative to the repository."""
+    """The candidates of the BGS-CC search for a signature budget, by default
+    that of parameters.json, relative to the repository. The file is
+    generated: scripts/bgs_cc_search.py --frontier-only writes it from the
+    sets."""
     q = PARAMETERS['bgs_cc']['q_s_log2'] if q_s_log2 is None else q_s_log2
     return os.path.splitext(PARAMETERS['bgs_cc']['fts'].format(q=q))[0] + ext
+
+
+def bgs_sets_path(q_s_log2=None, ext='.csv'):
+    """The sets the BGS-CC search kept for a signature budget, the file in
+    git that the candidates are generated from."""
+    q = PARAMETERS['bgs_cc']['q_s_log2'] if q_s_log2 is None else q_s_log2
+    return os.path.splitext(PARAMETERS['bgs_cc']['sets'].format(q=q))[0] + ext
 
 
 def bgs_budgets():
     """The budgets of the stateless page that have a BGS-CC search."""
     return [q for q in PARAMETERS['stateless']['budgets']
-            if os.path.exists(os.path.join(ROOT, bgs_path(q)))]
+            if os.path.exists(os.path.join(ROOT, bgs_sets_path(q)))]
 
 
-def bgs_fts_rows(q_s_log2=None):
-    """The few-time configurations of the search (bgs_cc/), as dicts
-    with the BGS_FTS_FIELDS, 'bits', the search's cover bits, and 'trees': per
-    scheme the (d, w) of the hypertrees the search kept for the configuration."""
-    path = os.path.join(ROOT, bgs_path(q_s_log2))
+def _bgs_rows(relpath, trees):
+    try:
+        fh = open(os.path.join(ROOT, relpath), newline='')
+    except FileNotFoundError:
+        raise FileNotFoundError(relpath + ' is generated from the sets of the search: run python3 '
+                                'scripts/bgs_cc_search.py --frontier-only --budget all') from None
     rows = []
-    with open(path, newline='') as fh:
+    with fh:
         for r in csv.DictReader(fh):
             row = {k: int(r[k]) for k in BGS_FTS_FIELDS if k != 'c'}
             row['c'] = [int(x) for x in r['c'].split()]
             row['bits'] = float(r['cover_bits'])
-            row['trees'] = {scheme: [tuple(int(x) for x in tree.split('/'))
-                                     for tree in r[scheme].split()] for scheme in BGS_SCHEMES}
+            if trees:
+                row['trees'] = {scheme: [tuple(int(x) for x in tree.split('/'))
+                                         for tree in r[scheme].split()] for scheme in BGS_SCHEMES}
             rows.append(row)
     return rows
 
 
+def bgs_fts_rows(q_s_log2=None):
+    """The few-time configurations of the candidates (bgs_cc/q<Q>_fts.csv), as
+    dicts with the BGS_FTS_FIELDS, 'bits', the search's cover bits, and
+    'trees': per scheme the (d, w) of the hypertrees the search kept for the
+    configuration."""
+    return _bgs_rows(bgs_path(q_s_log2), True)
+
+
+def bgs_sets_rows(q_s_log2=None):
+    """All the sets the search kept (bgs_cc/q<Q>_sets.csv), as dicts with the
+    BGS_FTS_FIELDS and 'bits'; the candidates are among them."""
+    return _bgs_rows(bgs_sets_path(q_s_log2), False)
+
+
+def bgs_sets_summary(q_s_log2=None):
+    """What step 1 of the search covered: the .json beside the sets."""
+    with open(os.path.join(ROOT, bgs_sets_path(q_s_log2, '.json'))) as fh:
+        return json.load(fh)
+
+
 def bgs_search(q_s_log2=None):
-    """What the search covered: the .json beside the configurations."""
+    """What the search covered and kept: the .json beside the candidates."""
     with open(os.path.join(ROOT, bgs_path(q_s_log2, '.json'))) as fh:
         return json.load(fh)
 

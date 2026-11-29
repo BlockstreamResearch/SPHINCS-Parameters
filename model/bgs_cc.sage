@@ -120,24 +120,30 @@ def compute_bgs(scheme, h, d, w, K, L, r, b, u, c, E, delta):
 
 
 def bgs_path(q_s_log2=None, ext='.csv'):
-    """The file of the BGS-CC search for a signature budget, by default that
-    of parameters.json, relative to the repository."""
+    """The candidates of the BGS-CC search for a signature budget, by default
+    that of parameters.json, relative to the repository. The file is
+    generated: scripts/bgs_cc_search.py --frontier-only writes it from the
+    sets."""
     q = PARAMETERS['bgs_cc']['q_s_log2'] if q_s_log2 is None else q_s_log2
     return os.path.splitext(PARAMETERS['bgs_cc']['fts'].format(q=int(q)))[0] + ext
 
 
 def bgs_budgets():
-    """The budgets of the stateless page that have a BGS-CC search."""
+    """The budgets of the stateless page that have a BGS-CC search: those
+    with sets in git."""
     return [q for q in PARAMETERS['stateless']['budgets']
-            if os.path.exists(os.path.join(ROOT, bgs_path(q)))]
+            if os.path.exists(os.path.join(ROOT, PARAMETERS['bgs_cc']['sets'].format(q=int(q))))]
 
 
 def bgs_fts_rows(q_s_log2=None):
-    """The few-time configurations of the search (bgs_cc/): dicts
-    with the BGS_FTS_FIELDS, 'bits', the cover bits of the search, and 'trees':
-    per scheme the (d, w) of the hypertrees the search kept for the
+    """The few-time configurations of the candidates (bgs_cc/q<Q>_fts.csv):
+    dicts with the BGS_FTS_FIELDS, 'bits', the cover bits of the search, and
+    'trees': per scheme the (d, w) of the hypertrees the search kept for the
     configuration."""
     rows = []
+    if not os.path.exists(os.path.join(ROOT, bgs_path(q_s_log2))):
+        sys.exit(bgs_path(q_s_log2) + " is generated from the sets of the search: run python3 "
+                 "scripts/bgs_cc_search.py --frontier-only --budget all (make data does)")
     with open(os.path.join(ROOT, bgs_path(q_s_log2))) as f:
         for r in csv.DictReader(f):
             row = {key: int(r[key]) for key in BGS_FTS_FIELDS if key != 'c'}
