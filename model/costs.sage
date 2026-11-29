@@ -117,10 +117,18 @@ PARAMETER_SETS = [
 @lru_cache(maxsize=None)   # the symbolic logs are slow, and w takes few values
 def wots_lengths(w):
     """(l1, l2): the message and checksum chains of WOTS-TW (FIPS 205,
-    Section 5). l1 rounds up, so for w = 32 the 26 chains carry 130 bits."""
+    Section 5). l1 rounds up: for w = 32 the 128 message bits take 26 chains,
+    and the last digit is padded (wots_pad_bits)."""
     l1 = ceil(hashbytes*8/log(w, 2))
     l2 = floor(log(l1*(w-1), 2)/log(w, 2)) + 1
     return l1, l2
+
+def wots_pad_bits(l1, w):
+    """Zero bits under the last message digit. The 8n message bits fill the l1
+    digits from the left; where log2 w does not divide 8n the last digit is
+    padded below (base_2b of the SHRINCS specification), so it is a multiple
+    of 2^p: p = 2 for w = 32, 0 for w = 16 and 256 (docs/model.md, WOTS)."""
+    return int(l1) * (int(w).bit_length() - 1) - 8*hashbytes
 
 def compute_wots_l(scheme, w):
     """Number of WOTS chains: l1 + l2 for WOTS-TW (SPX), l1 for WOTS+C,
@@ -145,50 +153,71 @@ def _round_div(num, den):
 _wots_tw_floor_cache = {}
 
 def _wots_tw_floor_sum(l1, l2, w):
-    """w^l1 * sum_{j=1}^{l2-1} E[floor(S / w^j)] as an exact integer, S the sum
-    of l1 uniform base-w digits (docs/model.md, WOTS-TW verification)."""
+    """2^(8n) * sum_{j=1}^{l2-1} E[floor(C / w^j)] as an exact integer, C the
+    checksum of a uniform 8n-bit message (docs/model.md, WOTS-TW
+    verification)."""
     l1, l2, w = int(l1), int(l2), int(w)
     key = (l1, l2, w)
     if key in _wots_tw_floor_cache:
         return _wots_tw_floor_cache[key]
     top = l1 * (w - 1)
-    W = w**l1
+    pad = wots_pad_bits(l1, w)
 
-    def count_le(t):
+    def count_le(n, t):
+        """Strings of n base-w digits that sum to at most t."""
         total = 0
-        for i in range(min(l1, t // w) + 1):
-            total += (-1)**i * binomial(l1, i) * binomial(t - i*w + l1, l1)
+        for i in range(min(n, t // w) + 1):
+            total += (-1)**i * binomial(n, i) * binomial(t - i*w + n, n)
         return total
+
+    def messages_le(t):
+        """Messages whose digits sum to at most t."""
+        if pad == 0:
+            return count_le(l1, t)
+        return sum(count_le(l1 - 1, t - last) for last in range(0, w, 2**pad) if last <= t)
 
     acc = 0
     for j in range(1, l2):
         step = w**j
         for m in range(1, top // step + 1):
-            acc += W - count_le(m*step - 1)
+            acc += messages_le(top - m*step)       # the checksum is at least m*step
     _wots_tw_floor_cache[key] = acc
     return acc
 
 def compute_wots_tw_mean_steps(l1, l2, w, count=1):
-    """Mean chain steps to verify count WOTS-TW signatures of uniform digests,
-    rounded once to the nearest integer (docs/model.md, WOTS-TW verification)."""
-    W = int(w)**int(l1)
+    """Mean chain steps to verify count WOTS-TW signatures of uniform 8n-bit
+    messages, rounded once to the nearest integer (docs/model.md, WOTS-TW
+    verification)."""
+    W = 2**(8*hashbytes)
     T = _wots_tw_floor_sum(l1, l2, w)
     return _round_div(count * (w - 1) * (l2*W + T), W)   # count*(w-1)*(l2 + T/W)
 
+def _digit_strings(n, s, w):
+    """Strings of n base-w digits that sum to s."""
+    total = 0
+    for j in range(n + 1):
+        m = (s + n) - j * w - 1
+        if m >= n - 1 and n >= 1:
+            total += (-1)**j * binomial(n, j) * binomial(m, n - 1)
+    return total
+
 def compute_nu(l: int, paramsum: int, w: int) -> int:
-    """ν, the number of strings of l base-w digits that sum to paramsum
+    """ν, the number of 8n-bit messages whose l base-w digits sum to paramsum
     (docs/model.md, WOTS+C). 1, with a warning, where there are none."""
-    nu = 0
-    for j in range(l + 1):
-        sign = (-1) ** j
-        binom1 = binomial(l, j)
-        n = (paramsum + l) - j * w - 1
-        binom2 = binomial(n, l - 1) if n >= l - 1 and l - 1 >= 0 else 0
-        nu += sign * binom1 * binom2
+    pad = wots_pad_bits(l, w)
+    if pad == 0:
+        nu = _digit_strings(l, paramsum, w)
+    else:
+        nu = sum(_digit_strings(l - 1, paramsum - last, w) for last in range(0, w, 2**pad))
     if nu == 0:
         print(f"Warning: ν computed as zero for l={l}, paramsum={paramsum}, w={w}. This may lead to division by zero.")
         nu = 1  # Avoid division by zero
     return nu
+
+def compute_wots_c_search(l, swn, w):
+    """Counters a WOTS+C signer tries on average, rounded up: the 8n-bit
+    digests over those that reach the target sum."""
+    return ceil(2**(8*hashbytes) / compute_nu(l, swn, w))
 
 # PORS+FP
 
@@ -307,9 +336,8 @@ def compute_signing_time(h, d, a, k, w, swn, scheme):
     Thk = compute_Th(k)
 
     if has_wc:
-        # One counter search per layer, w^l / ν attempts each
-        nu = compute_nu(l, swn, w)
-        d_wots_expected_search = d*ceil((w**l) / nu)
+        # One counter search per layer, 2^(8n) / ν attempts each
+        d_wots_expected_search = d*compute_wots_c_search(l, swn, w)
     else:
         d_wots_expected_search = 0
 
