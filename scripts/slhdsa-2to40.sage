@@ -3,8 +3,8 @@
 Sweeps the stateless grid of parameters.json for one scheme, keeps the parameter
 sets that reach the security target and pass the filters, prints them against
 SLH-DSA-128s, and writes them to candidates.csv, SLH-DSA-128s first as STANDARD.
-make sweeps runs it twice for analysis/all_size_capped_candidates.csv and
-analysis/all_unbound_candidates.csv.
+make sweeps runs it twice for build/all_size_capped_candidates.csv and
+build/all_unbound_candidates.csv.
 
   sage scripts/slhdsa-2to40.sage [--ots wots-tw|wots+c] [--fts fors|fors+c|pors+fp] [filters]
   sage scripts/slhdsa-2to40.sage --help

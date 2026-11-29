@@ -20,10 +20,10 @@ EXTREMES = [
 
 
 def main():
-    here = os.path.dirname(os.path.abspath(__file__))
+    build = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'build')
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--input', default=os.path.join(here, 'all_size_capped_candidates.csv'))
-    parser.add_argument('--output', default=os.path.join(here, 'master_extremes_summary.csv'))
+    parser.add_argument('--input', default=os.path.join(build, 'all_size_capped_candidates.csv'))
+    parser.add_argument('--output', default=os.path.join(build, 'master_extremes_summary.csv'))
     args = parser.parse_args()
 
     df = pd.read_csv(args.input)

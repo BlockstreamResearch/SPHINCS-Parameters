@@ -1,7 +1,7 @@
 #!/usr/bin/env sage
 """
 Writes site/data.json for the explorer and the stateful page: the SPX pool from
-analysis/all_size_capped_candidates.csv (make sweeps) with the optional w added,
+build/all_size_capped_candidates.csv (make sweeps) with the optional w added,
 the W+C, W+C_F+C and W+C_P+FP pools from the sweep of costs.sage, the BGS-CC
 candidates of bgs_cc/ with the costs of bgs_cc.sage, and the XMSS-MT
 and UXMSS rows of stateful.sage. The pages check samples of it against their own
@@ -76,7 +76,7 @@ A_VALUES = range(GRID['a'][0], GRID['a'][1] + 1)
 
 
 # SPX pool: the rows of the sweep CSV
-csv_path = os.path.join(ROOT, 'analysis', 'all_size_capped_candidates.csv')
+csv_path = os.path.join(ROOT, 'build', 'all_size_capped_candidates.csv')
 spx_rows, baseline = [], None
 with open(csv_path) as f:
     for r in _csvmod.DictReader(f):

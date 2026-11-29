@@ -2,15 +2,16 @@
 """For every candidate of a sweep CSV, the smallest X for which each of its
 metrics (size, KeyGen, SigGen, SigVer and C/byte) is at most X times that of
 the STANDARD row, and the metric that sets X. Writes the candidates by
-increasing X to global_X_thresholds.csv, which venn_diagram_draw.py reads.
+increasing X to build/global_X_thresholds.csv, which venn_diagram_draw.py reads.
 
-  cd analysis && python3 min_mult_search.py [--input CSV] [--output CSV]
+  python3 analysis/min_mult_search.py [--input CSV] [--output CSV]
 """
 
 import argparse
 import pandas as pd
 import os
 
+BUILD = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'build')
 METRICS = ['size', 'keygen_C', 'sign_C', 'verify_C', 'c_per_byte']
 
 def find_global_x_thresholds(csv_path, output_csv):
@@ -74,8 +75,8 @@ def find_global_x_thresholds(csv_path, output_csv):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Find smallest common X for all metrics filter and save to CSV.")
-    parser.add_argument("--input", type=str, default="all_size_capped_candidates.csv", help="Input candidates CSV")
-    parser.add_argument("--output", type=str, default="global_X_thresholds.csv", help="Output CSV filename")
+    parser.add_argument("--input", type=str, default=os.path.join(BUILD, "all_size_capped_candidates.csv"), help="Input candidates CSV")
+    parser.add_argument("--output", type=str, default=os.path.join(BUILD, "global_X_thresholds.csv"), help="Output CSV filename")
     
     args = parser.parse_args()
     

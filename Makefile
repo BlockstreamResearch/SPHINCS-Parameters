@@ -1,7 +1,7 @@
 # Single entrypoint for regenerating every derived artifact.
 #
 #   make generate   — everything below, in dependency order
-#   make sweeps     — the two parameter sweeps -> analysis/*.csv     (sage)
+#   make sweeps     — the two parameter sweeps -> build/*.csv        (sage)
 #   make derived    — thresholds + extremes from the sweep CSVs      (python)
 #   make data       — site/data.json for both site pages             (sage)
 #   make figures    — report figures from the generated data         (python)
@@ -15,23 +15,25 @@ SAGE   ?= sage
 PYTHON ?= python3
 
 ANALYSIS := analysis
+BUILD    := build
 IMAGES   := document/content/images
 
-CSV_CAPPED  := $(ANALYSIS)/all_size_capped_candidates.csv
-CSV_UNBOUND := $(ANALYSIS)/all_unbound_candidates.csv
+CSV_CAPPED  := $(BUILD)/all_size_capped_candidates.csv
+CSV_UNBOUND := $(BUILD)/all_unbound_candidates.csv
 
 .PHONY: generate sweeps derived data figures test check-local fixtures site-snapshot clean-generated
 
 generate: sweeps derived data figures test
 
 sweeps:
+	mkdir -p $(BUILD)
 	$(SAGE) scripts/slhdsa-2to40.sage > /dev/null
 	mv candidates.csv $(CSV_CAPPED)
 	$(SAGE) scripts/slhdsa-2to40.sage --max-size 99999999 > /dev/null
 	mv candidates.csv $(CSV_UNBOUND)
 
 derived:
-	cd $(ANALYSIS) && $(PYTHON) min_mult_search.py
+	$(PYTHON) $(ANALYSIS)/min_mult_search.py
 	$(PYTHON) $(ANALYSIS)/extremes_summary.py
 
 data:
@@ -83,7 +85,7 @@ site-snapshot:
 
 clean-generated:
 	rm -f $(CSV_CAPPED) $(CSV_UNBOUND)
-	rm -f $(ANALYSIS)/global_X_thresholds.csv $(ANALYSIS)/master_extremes_summary.csv
+	rm -f $(BUILD)/global_X_thresholds.csv $(BUILD)/master_extremes_summary.csv
 	rm -f site/data.json site/report.pdf
 	rm -f $(IMAGES)/sieve_step*.png $(IMAGES)/concentric_diagram.png $(IMAGES)/scatter_plot.png
 	rm -f $(IMAGES)/comparison_regular.png $(IMAGES)/comparison_normalized.png

@@ -15,7 +15,7 @@ import model as M  # noqa: E402,F401
 FIX = json.load(open(os.path.join(HERE, 'fixtures.json')))
 
 GENERATED_REQUIRED = bool(os.environ.get('GENERATED_REQUIRED'))
-CSVS = ('analysis/all_size_capped_candidates.csv', 'analysis/all_unbound_candidates.csv')
+CSVS = ('build/all_size_capped_candidates.csv', 'build/all_unbound_candidates.csv')
 DATA_JSON = 'site/data.json'
 BUDGET_JSON = 'site/data-q%d.json'   # the pools of a budget other than data.json's
 
@@ -36,7 +36,7 @@ def tuple_of(key):
 
 
 def csv_rows(name):
-    with open(os.path.join(ROOT, 'analysis', name)) as fh:
+    with open(os.path.join(ROOT, 'build', name)) as fh:
         return list(csv.DictReader(fh))
 
 

@@ -179,7 +179,8 @@ def main():
                             continue
                         rows.append(r)
         rows.sort(key=lambda r: r['size'])
-        path = os.path.join(ROOT, 'analysis', name)
+        os.makedirs(os.path.join(ROOT, 'build'), exist_ok=True)
+        path = os.path.join(ROOT, 'build', name)
         with open(path, 'w', newline='') as f:
             wtr = csv.DictWriter(f, fieldnames=CSV_FIELDS)
             wtr.writeheader()

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Draws the report's concentric diagram, euler_custom_minimax.png: how many
-candidates of global_X_thresholds.csv (min_mult_search.py) have all metrics
+candidates of build/global_X_thresholds.csv (min_mult_search.py) have all metrics
 within X times SLH-DSA-128s, for the smallest X and for TARGET_MULTIPLIERS.
 
   cd analysis && python3 venn_diagram_draw.py
@@ -68,10 +68,11 @@ def draw_custom_euler(factors, counts):
     print(f"  [v] Diagram successfully saved to: {out_path}")
 
 def main():
-    csv_file = 'global_X_thresholds.csv'
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    csv_file = os.path.join(root, 'build', 'global_X_thresholds.csv')
     
     if not os.path.exists(csv_file):
-        print(f"Error: Cannot find {csv_file} in the current directory.")
+        print(f"Error: Cannot find {csv_file}.")
         return
         
     df = pd.read_csv(csv_file)
