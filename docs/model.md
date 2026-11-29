@@ -1,6 +1,7 @@
 # Cost and security model
 
-Sizes are in bytes and costs in SHA-256 compressions (C). The hash output is n = 16 bytes.
+Sizes are in bytes (B) and costs in SHA-256 compressions (C); ρ is the SigVer per signature
+byte, in C/B. The hash output is n = 16 bytes.
 The Sage scripts compute the model in `model/costs.sage`, `model/bgs_cc.sage`,
 `model/stateful.sage` and `model/security.sage`, the pages in `site/js/model.js`, and
 `model/model.py` ports it to check both. The search grids and the fixed parameters are in
