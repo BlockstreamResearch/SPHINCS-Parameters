@@ -2,7 +2,6 @@
 #
 #   make generate   — everything below, in dependency order
 #   make sweeps     — the two parameter sweeps -> build/*.csv        (sage)
-#   make derived    — thresholds from the capped sweep CSV            (python)
 #   make data       — site/data.json for both site pages             (sage)
 #   make figures    — report figures from the generated data         (python)
 #   make test       — regression suite (validates artifacts <-> model)
