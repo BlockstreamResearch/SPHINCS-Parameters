@@ -14,15 +14,14 @@
 SAGE   ?= sage
 PYTHON ?= python3
 
-ANALYSIS := analysis
 BUILD    := build
 
 CSV_CAPPED  := $(BUILD)/all_size_capped_candidates.csv
 CSV_UNBOUND := $(BUILD)/all_unbound_candidates.csv
 
-.PHONY: generate sweeps derived data figures test check-local fixtures site-snapshot clean-generated
+.PHONY: generate sweeps data figures test check-local fixtures site-snapshot clean-generated
 
-generate: sweeps derived data figures test
+generate: sweeps data figures test
 
 sweeps:
 	mkdir -p $(BUILD)
