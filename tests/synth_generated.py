@@ -163,7 +163,7 @@ def main():
     passing = {t for t, bits in sec.items() if bits >= P['security_bits']}
     pairs = hd_pairs(GRID)
 
-    # The sweep CSVs: the grid's w only, as slhdsa-2to40.sage
+    # The sweep CSVs: the grid's w only, as sweep.sage
     std = spx_csv_row('STANDARD', *BASELINE, std_sec)
     for name, max_size in (('all_size_capped_candidates.csv', GRID['max_size']),
                            ('all_unbound_candidates.csv', 10**8)):

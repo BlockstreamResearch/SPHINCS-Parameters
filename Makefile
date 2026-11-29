@@ -27,9 +27,9 @@ generate: sweeps derived data figures test
 
 sweeps:
 	mkdir -p $(BUILD)
-	$(SAGE) scripts/slhdsa-2to40.sage > /dev/null
+	$(SAGE) scripts/sweep.sage > /dev/null
 	mv candidates.csv $(CSV_CAPPED)
-	$(SAGE) scripts/slhdsa-2to40.sage --max-size 99999999 > /dev/null
+	$(SAGE) scripts/sweep.sage --max-size 99999999 > /dev/null
 	mv candidates.csv $(CSV_UNBOUND)
 
 derived:

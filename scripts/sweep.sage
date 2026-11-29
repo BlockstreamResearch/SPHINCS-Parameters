@@ -6,8 +6,8 @@ SLH-DSA-128s, and writes them to candidates.csv, SLH-DSA-128s first as STANDARD.
 make sweeps runs it twice for build/all_size_capped_candidates.csv and
 build/all_unbound_candidates.csv.
 
-  sage scripts/slhdsa-2to40.sage [--ots wots-tw|wots+c] [--fts fors|fors+c|pors+fp] [filters]
-  sage scripts/slhdsa-2to40.sage --help
+  sage scripts/sweep.sage [--ots wots-tw|wots+c] [--fts fors|fors+c|pors+fp] [filters]
+  sage scripts/sweep.sage --help
 """
 import csv
 import os
@@ -19,7 +19,7 @@ load(os.path.join(ROOT, "model", "costs.sage"))
 
 GRID = PARAMETERS['stateless']['grid']
 
-USAGE = """usage: sage scripts/slhdsa-2to40.sage [options]
+USAGE = """usage: sage scripts/sweep.sage [options]
 
   --ots wots-tw|wots+c         the one-time signature (default wots-tw); wots+c
                                sweeps the w of wc_w with their S_wn

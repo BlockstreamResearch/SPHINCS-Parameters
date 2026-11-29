@@ -2,7 +2,7 @@
 """
 Sizes in bytes and costs in SHA-256 compressions of SLH-DSA (SPX) and the
 report's variants W+C, W+C_F+C and W+C_P+FP for (h, d, k, a, w), and the sweep
-that slhdsa-2to40.sage and export_site_data.sage share. docs/model.md has the
+that sweep.sage and export_site_data.sage share. docs/model.md has the
 model; PARAMETER_SETS holds the parameter sets of the report's tables.
 
   sage model/costs.sage [--table [log2 q_s]]   (those sets as CSV, or as tables)
