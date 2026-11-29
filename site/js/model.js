@@ -18,7 +18,7 @@ const C_PRFmsg = 3;    // message PRF
 const C_PRF = 1;
 
 // Target digit sum S_wn of WOTS+C for each w.
-const WOTS_C_SWN = { 16: 240, 32: 403, 64: 693, 128: 1207, 256: 2040, 65536: 262140 };
+const WOTS_C_SWN = { 16: 240, 32: 402, 64: 686, 128: 1191, 256: 2040, 65536: 262140 };
 
 // UXMSS signatures stay below the size of the report's candidate 2.
 const UXMSS_TARGET_SIZE = 5712;
@@ -49,39 +49,58 @@ function binomBig(n, k) {
   return num / den;
 }
 
-// w^l1 * sum_{j=1}^{l2-1} E[floor(S / w^j)] as an exact BigInt, with S the sum
-// of l1 uniform base-w digits.
+// Zero bits under the last message digit. The 8n message bits fill the l1
+// digits from the left; where log2 w does not divide 8n the last digit is
+// padded below (base_2b of the SHRINCS specification), so it is a multiple of
+// 2^p: p = 2 for w = 32, 0 for w = 16 and 256.
+function wotsPadBits(w) {
+  return Math.ceil(8 * N / Math.log2(w)) * Math.log2(w) - 8 * N;
+}
+
+// The values the last message digit takes: every 2^p-th one.
+function wotsLastDigits(w) {
+  const step = Math.pow(2, wotsPadBits(w));
+  return Array.from({ length: w / step }, (_, i) => BigInt(i * step));
+}
+
+// 2^(8n) * sum_{j=1}^{l2-1} E[floor(C / w^j)] as an exact BigInt, with C the
+// checksum of a uniform 8n-bit message.
 const _wotsTwFloorCache = new Map();
 
 function wotsTwFloorSum(l1, l2, w) {
   const key = l1 + ',' + l2 + ',' + w;
   if (_wotsTwFloorCache.has(key)) return _wotsTwFloorCache.get(key);
-  const L1 = BigInt(l1), wB = BigInt(w);
-  const top = L1 * (wB - 1n);
-  const W = wB ** L1;
-  const countLe = (t) => {
+  const wB = BigInt(w);
+  const top = BigInt(l1) * (wB - 1n);
+  // strings of n base-w digits that sum to at most t
+  const countLe = (n, t) => {
     let total = 0n;
-    for (let i = 0n; i <= L1 && i * wB <= t; i++) {
-      const term = binomBig(L1, i) * binomBig(t - i * wB + L1, L1);
+    for (let i = 0n; i <= n && i * wB <= t; i++) {
+      const term = binomBig(n, i) * binomBig(t - i * wB + n, n);
       total += (i % 2n === 0n) ? term : -term;
     }
     return total;
   };
+  // messages whose digits sum to at most t
+  const last = wotsPadBits(w) ? wotsLastDigits(w) : null;
+  const messagesLe = t => last
+    ? last.reduce((sum, v) => sum + countLe(BigInt(l1 - 1), t - v), 0n)
+    : countLe(BigInt(l1), t);
   let acc = 0n;
   for (let j = 1; j < l2; j++) {
     const step = wB ** BigInt(j);
-    for (let m = 1n; m * step <= top; m++) acc += W - countLe(m * step - 1n);
+    for (let m = 1n; m * step <= top; m++) acc += messagesLe(top - m * step);   // the checksum is at least m * step
   }
   _wotsTwFloorCache.set(key, acc);
   return acc;
 }
 
-// Mean chain steps to verify `count` WOTS-TW signatures on random digests,
-// rounded once to the nearest integer.
+// Mean chain steps to verify `count` WOTS-TW signatures on random 8n-bit
+// messages, rounded once to the nearest integer.
 function wotsTwMeanSteps(w, count = 1) {
   const l1 = Math.ceil(8 * N / Math.log2(w));
   const l2 = Math.floor(Math.log2(l1 * (w - 1)) / Math.log2(w)) + 1;
-  const W = BigInt(w) ** BigInt(l1);
+  const W = 2n ** BigInt(8 * N);
   const num = BigInt(count) * BigInt(w - 1) * (BigInt(l2) * W + wotsTwFloorSum(l1, l2, w));
   return Number((2n * num + W) / (2n * W));   // round to nearest
 }
@@ -105,27 +124,35 @@ function wotsPkC(w, ots) {
   return l * C_PRF + l * (w - 1) * C_Th1 + wotsThl(l, ots);
 }
 
-// Digit strings of length l in base w that sum to swn.
-function computeNu(l, swn, w) {
-  const lB = BigInt(l), swnB = BigInt(swn), wB = BigInt(w);
-  let nu = 0n;
+// Digit strings of length l in base w that sum to s.
+function digitStrings(l, s, w) {
+  const lB = BigInt(l), sB = BigInt(s), wB = BigInt(w);
+  let count = 0n;
   for (let j = 0n; j <= lB; j++) {
     const sign = (j % 2n === 0n) ? 1n : -1n;
     const b1 = binomBig(lB, j);
-    const nVal = (swnB + lB) - j * wB - 1n;
+    const nVal = (sB + lB) - j * wB - 1n;
     let b2 = 0n;
     if (nVal >= lB - 1n && lB > 0n) b2 = binomBig(nVal, lB - 1n);
-    nu += sign * b1 * b2;
+    count += sign * b1 * b2;
   }
+  return count;
+}
+
+// The 8n-bit messages whose l digits sum to swn, at least 1.
+function computeNu(l, swn, w) {
+  const nu = wotsPadBits(w)
+    ? wotsLastDigits(w).reduce((sum, v) => sum + digitStrings(l - 1, BigInt(swn) - v, w), 0n)
+    : digitStrings(l, swn, w);
   return nu > 0n ? nu : 1n;
 }
 
-// Mean counter attempts of one WOTS+C signature, ceil(w^l / ν).
+// Mean counter attempts of one WOTS+C signature, ceil(2^(8n) / ν).
 function wotsCSearch(w, swn) {
   const l = wotsL(w, 'WC');
   const nu = computeNu(l, swn, w);
-  const wToL = BigInt(w) ** BigInt(l);
-  return Number(wToL / nu + ((wToL % nu === 0n) ? 0n : 1n));   // small, fits in a double
+  const total = 2n ** BigInt(8 * N);
+  return Number(total / nu + ((total % nu === 0n) ? 0n : 1n));   // small, fits in a double
 }
 
 function wotsSignC(w, swn, ots) {

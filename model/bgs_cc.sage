@@ -92,7 +92,7 @@ def compute_hypertree(h, d, w, swn, scheme):
         c_wots = compute_wots_tw_mean_steps(l1, l2, w, d)*C_Th1 + d*Thl
         c_wots_worst = d*(compute_wots_tw_worst_steps(l1, l2, w)*C_Th1 + Thl)
     else:
-        search = d*ceil((w**l)/compute_nu(l, swn, w))
+        search = d*compute_wots_c_search(l, swn, w)
         c_wots = d*(((w - 1)*l - swn)*C_Th1 + C_Th1c + Thl)
         c_wots_worst = c_wots
     return {

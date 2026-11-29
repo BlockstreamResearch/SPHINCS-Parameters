@@ -106,8 +106,7 @@ def wots_sign_C(w, swn, ots_type):
     """Mean compressions to produce one WOTS signature."""
     l = wots_l(w, ots_type)
     if ots_type == OTS_WC:
-        nu     = compute_nu(l, swn, w)
-        search = int((w**l + nu - 1) // nu)
+        search = int(compute_wots_c_search(l, swn, w))
         return search * C_Th1c + l * C_PRF + swn * C_Th1
     return l * C_PRF + wots_tw_sign_steps(w) * C_Th1
 

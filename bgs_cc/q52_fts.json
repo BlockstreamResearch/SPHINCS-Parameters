@@ -3,13 +3,13 @@
  "parameter_sets": 41676542271,
  "within_bounds": 4998552620,
  "stored": 89343,
- "sets": 16917,
+ "sets": 16901,
  "candidates": {
-  "BGS": 65403,
-  "W+C_BGS": 47137
+  "BGS": 65313,
+  "W+C_BGS": 47038
  },
  "too_slow": 129,
- "not_searched": 7060,
+ "not_searched": 7095,
  "region": {
   "sign_cap": 27,
   "kmax": 8,
@@ -33,6 +33,5 @@
   0.01,
   0.01
  ],
- "margin_bits": 0.002,
- "bgs_cc_commit": "1fa43973a938d90e50ccd653fe1d6251d984c2bd"
+ "margin_bits": 0.002
 }

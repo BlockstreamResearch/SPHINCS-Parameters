@@ -3,6 +3,7 @@ the stateless and stateful parameter sets, the report's variants, and BGS-CC
 against the tables of its paper."""
 import os
 import sys
+from fractions import Fraction
 from math import floor
 
 import model as M
@@ -17,6 +18,51 @@ def test_wots_chain_counts():
         assert M.wots_len(int(w), wc=True) == l
     for w, s in FIX['swn'].items():
         assert M.SWN[int(w)] == s
+
+
+def test_wots_padded_digit():
+    """Where log2 w does not divide the 8n message bits, the last digit is
+    padded with zero bits (base_2b of the SHRINCS specification): the messages
+    by digit sum against a digit-by-digit count, the target sums against the
+    specification's formula, and the mean WOTS-TW verification, which the
+    model of shrincs-bip gives as well."""
+    bits = 8 * M.N
+    assert {w: M.wots_pad_bits(w) for w in (2, 4, 16, 32, 64, 128, 256, 65536)} == \
+        {2: 0, 4: 0, 16: 0, 32: 2, 64: 4, 128: 5, 256: 0, 65536: 0}
+    means = {16: '267.1229', 32: '438.8438', 64: '784.5469', 128: '1403.4492', 256: '2415.0293'}
+    for w, mean in means.items():
+        l1, pad = M.wots_len1(w), M.wots_pad_bits(w)
+        l2 = M.wots_len(w) - l1
+        counts = [1]                         # messages by the sum of the digits so far
+        for _ in range(l1 - 1):              # a uniform digit: a sliding window
+            nxt, window = [], 0
+            for s in range(len(counts) + w - 1):
+                window += counts[s] if s < len(counts) else 0
+                window -= counts[s - w] if s >= w else 0
+                nxt.append(window)
+            counts = nxt
+        last = range(0, w, 2**pad)           # the last digit: every 2^pad-th value
+        nxt = [0] * (len(counts) + w - 1)
+        for s, n in enumerate(counts):
+            for v in last:
+                nxt[s + v] += n
+        counts = nxt
+        top = l1 * (w - 1)
+        assert sum(counts) == 2**bits and len(counts) == top + 1
+        assert all(M.wots_messages_with_sum(w, s) == counts[s] for s in range(top + 1)), w
+        assert M.wots_messages_with_sum(w, top + 1) == M.wots_messages_with_sum(w, -1) == 0
+        # the all-ones message has the largest sum, alone: its last digit is w - 2^pad
+        largest = (l1 - 1) * (w - 1) + w - 2**pad
+        assert counts[largest] == 1 and not any(counts[largest + 1:]), w
+        swn = M.SWN[w]
+        assert swn == -(-largest // 2) and counts[swn] == max(counts), (w, swn)
+        assert M.wots_c_attempts(w, swn) == -(-2**bits // counts[swn])
+        steps = sum(n * (top - s + l2 * (w - 1) - M._digit_sum(top - s, w))
+                    for s, n in enumerate(counts))
+        assert '%.4f' % (steps / 2**bits) == mean, (w, steps / 2**bits)
+        for count in (1, 7, 1000):
+            assert M.wots_tw_mean_steps(w, count) == floor(Fraction(count * steps, 2**bits)
+                                                           + Fraction(1, 2)), (w, count)
 
 
 def test_baseline_metrics():

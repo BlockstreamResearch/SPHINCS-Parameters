@@ -33,19 +33,27 @@ instead. With l chains, a public key costs
 
     pk = l·PRF + l·(w − 1)·Th1 + Th(l)
 
+The 8n message bits fill the digits from the left, log2 w bits each. Where log2 w does not divide
+8n, the last digit holds the remaining 8n − (l1 − 1)·log2 w bits above p = l1·log2 w − 8n zero
+bits, as `base_2b` of the SHRINCS specification pads it: it is a multiple of 2^p, at most w − 2^p.
+For n = 16 that is the case for w = 32, 64 and 128, with p = 2, 4 and 5. For w = 2, 4, 16, 256 and
+65536 every digit is uniform.
+
 ### WOTS-TW verification
 
-A message digit m costs the verifier w − 1 − m chain steps, so the message chains average
-(w − 1)/2 steps each. The checksum chains do not: the checksum C = l1·(w − 1) − S, with S the sum
-of the message digits, is concentrated around l1·(w − 1)/2, so its leading base-w digit is almost
-always 0 or 1 and the verifier walks most of that chain. With digit_sum(x) = x − (w − 1)·Σ_{j≥1}
-floor(x / w^j), and C distributed like S (map every digit m to w − 1 − m),
+A message digit m costs the verifier w − 1 − m chain steps, so the message chains take
+l1·(w − 1) − S steps, with S the sum of the message digits: (w − 1)/2 each on average where the
+digits are uniform. The checksum chains do not average that: the checksum C = l1·(w − 1) − S is
+concentrated around its mean, so its leading base-w digit is almost always 0 or 1 and the verifier
+walks most of that chain. With digit_sum(x) = x − (w − 1)·Σ_{j≥1} floor(x / w^j),
 
-    E[steps] = l1·(w − 1)/2 + l2·(w − 1) − E[digit_sum(C)]
-             = (w − 1)·(l2 + Σ_{j=1}^{l2−1} E[floor(S / w^j)])
+    E[steps] = l1·(w − 1) − E[S] + l2·(w − 1) − E[digit_sum(C)]
+             = (w − 1)·(l2 + Σ_{j=1}^{l2−1} E[floor(C / w^j)])
 
-where E[floor(S / w^j)] = Σ_{m≥1} P(S ≥ m·w^j), and the number of digit strings with sum at most t
-is Σ_i (−1)^i·C(l1, i)·C(t − i·w + l1, l1). The code evaluates this with exact integers and rounds
+where E[floor(C / w^j)] = Σ_{m≥1} P(C ≥ m·w^j) = Σ_{m≥1} P(S ≤ l1·(w − 1) − m·w^j). The strings of
+n digits with sum at most t number Σ_i (−1)^i·C(n, i)·C(t − i·w + n, n). The messages with S ≤ t
+are these strings for n = l1, or, with a padded last digit, the strings of l1 − 1 digits with sum
+at most t − v, added up over its values v. The code evaluates this with exact integers and rounds
 the total for all d layers of a signature once, to the nearest integer. For w = 16 the mean is
 267.12 steps rather than the 262 of (w − 1)·l/2; for w = 256 it is 2415.03 rather than 2295.
 
@@ -61,18 +69,20 @@ l·(w − 1) − E[steps] chain steps.
 
 ### WOTS+C
 
-The signer grinds a counter until the l = l1 digits of the digest sum to S_wn, which makes
-verification cost the same for every message. Of the w^l digit strings,
+The signer grinds a counter until the l = l1 digits of the 8n-bit digest sum to S_wn, which makes
+verification cost the same for every message. The strings of l base-w digits with sum s number
 
-    ν = Σ_{j=0}^{l} (−1)^j·C(l, j)·C(S_wn + l − j·w − 1, l − 1)
+    ν_l(s) = Σ_{j=0}^{l} (−1)^j·C(l, j)·C(s + l − j·w − 1, l − 1)
 
-have that sum, so signing takes ceil(w^l / ν) attempts of `C_Th1c` on average, then l PRF calls and
-S_wn chain steps. Verification takes l·(w − 1) − S_wn chain steps, one `C_Th1c` and Th(l).
+and ν of the 2^(8n) digests reach the target: ν = ν_l(S_wn) where every digit is uniform, and
+ν_{l−1}(S_wn − v) added up over the values v of a padded last digit. Signing takes
+ceil(2^(8n) / ν) attempts of `C_Th1c` on average, then l PRF calls and S_wn chain steps.
+Verification takes l·(w − 1) − S_wn chain steps, one `C_Th1c` and Th(l).
 
-`parameters.json` sets S_wn = ceil(l1·(w − 1)/2), the middle of the digit-sum distribution, where
-ν is largest: 240 for w = 16 and 2040 for w = 256. For w = 128 the product is odd and rounds up to
-1207, as the specification does; there ν(1206) = ν(1207), so the rounding does not affect
-grinding.
+`parameters.json` sets S_wn = ceil(((l − 1)·(w − 1) + w − 2^p)/2), the middle of the digit-sum
+distribution, where ν is largest, as the specification does: 240 for w = 16, 2040 for w = 256,
+and 402, 686 and 1191 for w = 32, 64 and 128. For w = 32 the middle is 401.5 and rounds up; ν is
+the same at 401 and at 402.
 
 SHRINCS stores the counter in 2 bytes: 2^16 counters miss the target sum with probability below
 2^−126 for every w ≤ 256. w = 65536 needs about 137,000 attempts on average and keeps a 4-byte

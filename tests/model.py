@@ -55,6 +55,30 @@ def wots_len1(w):
     return ceil(8 * N / log2(w))
 
 
+def wots_pad_bits(w):
+    """Zero bits under the last message digit. The 8n message bits fill the l1
+    digits from the left, log2 w bits each; where log2 w does not divide 8n
+    the last digit is padded below (base_2b of the SHRINCS specification), so
+    it is a multiple of 2^p: p = 2 for w = 32, 0 for w = 16 and 256."""
+    return wots_len1(w) * round(log2(w)) - 8 * N
+
+
+def _digit_strings(n, s, w):
+    """The number of strings of n base-w digits that sum to s."""
+    if s < 0:
+        return 0
+    return sum((-1)**j * comb(n, j) * comb(s - j * w + n - 1, n - 1)
+               for j in range(min(n, s // w) + 1))
+
+
+def wots_messages_with_sum(w, s):
+    """The number of 8n-bit messages whose l1 digits sum to s."""
+    l1, pad = wots_len1(w), wots_pad_bits(w)
+    if pad == 0:
+        return _digit_strings(l1, s, w)
+    return sum(_digit_strings(l1 - 1, s - last, w) for last in range(0, w, 2**pad))
+
+
 def wots_len(w, wc=False):
     """Chain count: l1 + l2 for WOTS-TW, l1 for WOTS+C (FIPS 205 form)."""
     l1 = wots_len1(w)
@@ -85,41 +109,26 @@ def _digit_sum(x, w):
 
 
 @lru_cache(maxsize=None)
-def _checksum_digit_sum_total(l1, w):
-    """The base-w digit sum of the WOTS-TW checksum, summed over all w^l1
-    message digit strings.
+def _wots_tw_steps_total(w):
+    """Chain steps to verify a WOTS-TW signature, summed over all 2^(8n)
+    messages.
 
-    The checksum l1*(w-1) - S is distributed like S itself, so this weights
-    the digit sum of every s by the number of strings that sum to s. costs.sage
-    and the site take tail counts P(S >= m*w^j) instead, so the two
-    computations are independent.
-    """
-    top = l1 * (w - 1)
-    binom_l = [comb(l1, j) for j in range(l1 + 1)]
-
-    def count(s):
-        return sum((-1)**j * binom_l[j] * comb(s - j * w + l1 - 1, l1 - 1)
-                   for j in range(min(l1, s // w) + 1))
-
-    total = 0
-    for s in range(top // 2 + 1):        # count(s) == count(top - s)
-        c = count(s)
-        total += c * _digit_sum(s, w)
-        if top - s != s:
-            total += c * _digit_sum(top - s, w)
-    return total
-
-
-def wots_tw_mean_steps(w, count=1):
-    """Mean chain steps to verify count WOTS-TW signatures of uniform digests,
-    rounded once to the nearest integer (ties up): l1*(w-1)/2 + l2*(w-1) minus
-    the mean checksum digit sum.
+    A message with digit sum s costs l1*(w-1) - s steps on its message chains
+    and l2*(w-1) minus the digit sum of the checksum l1*(w-1) - s on the
+    checksum chains. costs.sage and the site take tail counts of the checksum
+    instead, so the two computations are independent.
     """
     l1 = wots_len1(w)
     l2 = wots_len(w) - l1
-    mean = (Fraction(l1 * (w - 1), 2) + l2 * (w - 1)
-            - Fraction(_checksum_digit_sum_total(l1, w), w**l1))
-    return floor(count * mean + Fraction(1, 2))
+    top = l1 * (w - 1)
+    return sum(wots_messages_with_sum(w, s) * (top - s + l2 * (w - 1) - _digit_sum(top - s, w))
+               for s in range(top + 1))
+
+
+def wots_tw_mean_steps(w, count=1):
+    """Mean chain steps to verify count WOTS-TW signatures of uniform 8n-bit
+    messages, rounded once to the nearest integer (ties up)."""
+    return floor(count * Fraction(_wots_tw_steps_total(w), 2**(8 * N)) + Fraction(1, 2))
 
 
 # SLH-DSA (SPX)
@@ -175,14 +184,10 @@ def _log2_exp_work(t, k, mmax):
     return table[max(lowers)]
 
 
-def _nu(l, swn, w):
-    """The number of strings of l base-w digits that sum to swn, at least 1."""
-    nu = 0
-    for j in range(l + 1):
-        n_val = (swn + l) - j * w - 1
-        b2 = comb(n_val, l - 1) if n_val >= l - 1 else 0
-        nu += (-1)**j * comb(l, j) * b2
-    return nu if nu > 0 else 1
+def wots_c_attempts(w, swn):
+    """Counters a WOTS+C signer tries on average, rounded up: the 8n-bit
+    digests over those whose digits sum to swn."""
+    return -(-2**(8 * N) // max(wots_messages_with_sum(w, swn), 1))
 
 
 def _pors_geometry(k, a):
@@ -229,8 +234,7 @@ def scheme_metrics(scheme, h, d, k, a, w, swn=0):
     ctr = C_SIZE
 
     # WOTS+C grinding: expected attempts, rounded up exactly
-    nu = _nu(l, swn, w)
-    d_search = d * (-(-(w**l) // nu))
+    d_search = d * wots_c_attempts(w, swn)
 
     c_merkle = 2**hp * (l * C_PRF + l * (w - 1) * C_TH1 + thl) + (2**hp - 1) * C_TH2
     # WOTS+C verification is deterministic: worst == average
@@ -291,9 +295,7 @@ def wots_sign_c(w, ots):
     l = wots_len(w, _wc(ots))
     if _wc(ots):
         swn = SWN[w]
-        nu = _nu(l, swn, w)
-        search = -(-(w**l) // nu)          # ceil division, exact integers
-        return search * C_TH1C + l * C_PRF + swn * C_TH1
+        return wots_c_attempts(w, swn) * C_TH1C + l * C_PRF + swn * C_TH1
     # WOTS-TW: the signer walks what the verifier does not
     return l * C_PRF + (l * (w - 1) - wots_tw_mean_steps(w)) * C_TH1
 
@@ -461,7 +463,7 @@ def hypertree_metrics(h, d, w, swn=0):
     merkle = 2**hp * (l * C_PRF + l * (w - 1) * C_TH1 + thl) + (2**hp - 1) * C_TH2
     msg = C_HMSG + C_PRFMSG
     if wc:
-        search = d * (-(-(w**l) // _nu(l, swn, w)))
+        search = d * wots_c_attempts(w, swn)
         verify = ((w - 1) * l - swn) * C_TH1 + C_TH1C + thl       # one layer
         size = d * (hp * N + l * N + C_SIZE) + R_SIZE
         sg = msg + d * merkle + search * C_TH1C - verify - hp * C_TH2
