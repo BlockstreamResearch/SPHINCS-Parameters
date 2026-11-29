@@ -4,15 +4,15 @@ BGS-CC is the few-time signature of Ren and Yu, "Shorter Hash-Based Signatures v
 in a DAG Model" ([ePrint 2026/2502](https://eprint.iacr.org/2026/2502)). The explorer shows it
 under a hypertree, as the schemes BGS and W+C_BGS of [model.md](model.md#bgs-cc). Its parameter
 sets come from a search, `scripts/bgs_cc_search.py`, for 2^Q signatures at 128 bits with n = 16.
-`bgs_cc/` holds the results, two pairs of files per signature budget of the explorer:
+The results are two pairs of files per signature budget of the explorer:
 
-- `q<Q>_sets.csv`, in git: the sets the search kept, step 1 below. They depend on BGS-CC, the
-  bounds and the region, and not on the hypertrees. `q<Q>_sets.json` says what was searched: the
-  parameter sets looked at, those within the bounds, the region and the codes done.
-- `q<Q>_fts.csv`, generated: those of the sets that are candidates of the explorer, each with the
-  hypertrees under which it is one, step 2. `q<Q>_fts.json` adds the counts of what was kept.
-  `make data` writes both from the sets, so a change of the hypertree costs needs no new search
-  and changes no file in git.
+- `bgs_cc/q<Q>_sets.csv`, in git: the sets the search kept, step 1 below. They depend on BGS-CC,
+  the bounds and the region, and not on the hypertrees. `q<Q>_sets.json` says what was searched:
+  the parameter sets looked at, those within the bounds, the region and the codes done.
+- `build/bgs_cc/q<Q>_fts.csv`, generated: those of the sets that are candidates of the explorer,
+  each with the hypertrees under which it is one, step 2. `q<Q>_fts.json` adds the counts of
+  what was kept. `make data` writes both from the sets, so a change of the hypertree costs needs
+  no new search and changes no file in git.
 
 | Column | Meaning |
 |---|---|
