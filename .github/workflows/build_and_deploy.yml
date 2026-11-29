@@ -26,7 +26,6 @@ env:
     build/all_size_capped_candidates.csv
     build/all_unbound_candidates.csv
     build/global_X_thresholds.csv
-    build/master_extremes_summary.csv
     site/data.json
     site/data-q*.json
     document/content/images/sieve_step*.png

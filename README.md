@@ -22,7 +22,7 @@ With SageMath 10.4, pandas and seaborn (`sage -pip install pandas seaborn`):
 This runs the steps of CI's generate job, then the tests, in a few minutes:
 
 1. `make sweeps`: `scripts/slhdsa-2to40.sage` evaluates the grid of `parameters.json` with the model in `model/` and writes `build/all_size_capped_candidates.csv` and `build/all_unbound_candidates.csv`.
-2. `make derived`: `analysis/min_mult_search.py` and `analysis/extremes_summary.py` write the derived tables beside them.
+2. `make derived`: `analysis/min_mult_search.py` writes `build/global_X_thresholds.csv`, which the concentric diagram of the report is drawn from.
 3. `make data`: `scripts/bgs_cc_search.py --frontier-only --budget all` selects the BGS-CC candidates from the sets of `bgs_cc/`, under the current hypertree costs. Then `scripts/export_site_data.sage` writes `site/data.json` from the capped CSV, its own sweeps of the optional w and the variants, those candidates, and `model/stateful.sage`. For each other signature budget of `parameters.json` it writes the pools into `site/data-q<budget>.json`, which the explorer loads when its budget slider moves there.
 4. `make figures`: the other `analysis/` scripts draw the report's figures into `document/content/images/`.
 5. `make test`: `tests/run.py`.

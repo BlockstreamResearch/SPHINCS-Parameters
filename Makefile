@@ -2,7 +2,7 @@
 #
 #   make generate   — everything below, in dependency order
 #   make sweeps     — the two parameter sweeps -> build/*.csv        (sage)
-#   make derived    — thresholds + extremes from the sweep CSVs      (python)
+#   make derived    — thresholds from the capped sweep CSV            (python)
 #   make data       — site/data.json for both site pages             (sage)
 #   make figures    — report figures from the generated data         (python)
 #   make test       — regression suite (validates artifacts <-> model)
@@ -34,7 +34,6 @@ sweeps:
 
 derived:
 	$(PYTHON) $(ANALYSIS)/min_mult_search.py
-	$(PYTHON) $(ANALYSIS)/extremes_summary.py
 
 data:
 	$(PYTHON) scripts/bgs_cc_search.py --frontier-only --budget all
@@ -85,7 +84,7 @@ site-snapshot:
 
 clean-generated:
 	rm -f $(CSV_CAPPED) $(CSV_UNBOUND)
-	rm -f $(BUILD)/global_X_thresholds.csv $(BUILD)/master_extremes_summary.csv
+	rm -f $(BUILD)/global_X_thresholds.csv
 	rm -f site/data.json site/report.pdf
 	rm -f $(IMAGES)/sieve_step*.png $(IMAGES)/concentric_diagram.png $(IMAGES)/scatter_plot.png
 	rm -f $(IMAGES)/comparison_regular.png $(IMAGES)/comparison_normalized.png
