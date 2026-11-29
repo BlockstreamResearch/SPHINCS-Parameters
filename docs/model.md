@@ -1,9 +1,10 @@
 # Cost and security model
 
 Sizes are in bytes and costs in SHA-256 compressions (C). The hash output is n = 16 bytes.
-The pages compute the model in `site/js/model.js`, the Sage scripts in `model/costs.sage`,
-`model/bgs_cc.sage`, `model/stateful.sage` and `model/security.sage`, and `model/model.py` ports it to check
-both. The search grids and the fixed parameters are in `parameters.json`.
+The Sage scripts compute the model in `model/costs.sage`, `model/bgs_cc.sage`,
+`model/stateful.sage` and `model/security.sage`, the pages in `site/js/model.js`, and
+`model/model.py` ports it to check both. The search grids and the fixed parameters are in
+`parameters.json`.
 
 ## Hash calls
 
@@ -90,7 +91,8 @@ counter.
 
 ## SLH-DSA
 
-For (h, d, k, a, w), the hypertree has d layers of trees of height h′ = h/d.
+For (h, d, k, a, w), the hypertree has d layers of trees of height h′ = h/d. The pages and the
+data call the scheme with such parameters SPX.
 
     size   = n·(1 + k·(a + 1) + h + d·l)
     tree   = 2^h′·pk + (2^h′ − 1)·Th2
@@ -101,12 +103,12 @@ For (h, d, k, a, w), the hypertree has d layers of trees of height h′ = h/d.
 
 The size counts the randomizer, k FORS leaves with a authentication nodes each, the h nodes of the
 hypertree authentication path and d WOTS signatures: 7,856 B for SLH-DSA-128s, (63, 7, 14, 12, 16).
-KeyGen builds the top tree; a signature rebuilds one tree per layer, which costs a tree to sign
-and a tree to verify. The top tree is never rebuilt: its root is the published public key, so
-SigGen saves its verification there, V + h′·Th2 for V one mean
-[WOTS-TW verification](#wots-tw-verification) including Th(l). SigVer takes the mean of
-[WOTS-TW verification](#wots-tw-verification), SigVer worst its worst case in every layer. A SHRINCS
-stateless signature adds a one-byte indicator.
+KeyGen builds the top tree, and a signature rebuilds one tree per layer. In the top tree the
+signer needs only the authentication path: the root is the public key, so it neither completes
+the chains of its signing leaf, which would cost V, one mean
+[WOTS-TW verification](#wots-tw-verification) including Th(l), nor hashes the h′ nodes above that
+leaf. SigVer takes the mean of [WOTS-TW verification](#wots-tw-verification), SigVer worst its
+worst case in every layer. A SHRINCS stateless signature adds a one-byte indicator.
 
 ### W+C, FORS+C and PORS+FP
 
@@ -121,9 +123,10 @@ hash.
   out: k − 1 trees in the signature, in signing and in verification.
 - PORS+FP builds one tree of t = k·2^a leaves, t·(PRF + Th1) and t − 1 node hashes, opens k of
   its leaves and grinds until their Octopus authentication set has at most mmax nodes;
-  `third_party/octopus_pmf.py` gives the expected attempts, and `site/js/octopus_pmf.js` ports it for the
-  candidate of your own on the stateless page. mmax starts at (k − 1)·a − ceil(350/n) and grows by
-  one, at most 19 times, until signing costs less than 1.11 times signing with FORS+C.
+  `third_party/octopus_pmf.py` gives the expected attempts, and `site/js/octopus_pmf.js` ports
+  it for the candidate of your own on the stateless page. mmax starts at (k − 1)·a − ceil(350/n)
+  and grows by one, at most 19 times, until signing costs less than 1.11 times signing with
+  FORS+C.
 
 For FORS, FORS+C and PORS+FP in turn,
 
@@ -133,12 +136,13 @@ For FORS, FORS+C and PORS+FP in turn,
 
 ### BGS-CC
 
-BGS-CC is the few-time signature of Ren and Yu ([ePrint 2026/2502](https://eprint.iacr.org/2026/2502)),
-here in place of FORS. A coordinate has B = 2^b buckets. A bucket is r layers of trees of t = 2^L
-leaves, O = 2^u trees in the first layer and t in the others, and a signature opens one leaf per
-layer: a leaf of one layer commits to a tree of the next. The L + 1 values it sends per layer sit
-on hash chains of capacities c = (c_0, …, c_L), at depths that sum to E. With N the number of
-depth vectors and e = ceil(log2 N^(r·K)), the encoder reads
+BGS-CC is the few-time signature of Ren and Yu
+([ePrint 2026/2502](https://eprint.iacr.org/2026/2502)), here in place of FORS. It has K
+coordinates of B = 2^b buckets each. A bucket is r layers of trees of t = 2^L leaves, O = 2^u
+trees in the first layer and t in the others, and a signature opens one leaf per layer: a leaf of
+one layer commits to a tree of the next. The L + 1 values it sends per layer sit on hash chains
+of capacities c = (c_0, …, c_L), at depths that sum to E. With N the number of depth vectors and
+e = ceil(log2 N^(r·K)), the encoder reads
 
     blocks = ceil((32 + h + K·(b + u + r·L) + e) / (8·n))
 
@@ -172,31 +176,32 @@ the hypertree part.
 ## FORS security
 
 The stateless schemes are evaluated at q_s = 2^40 signatures. The explorer also offers the other
-budgets of `parameters.json`, 2^20 to 2^60: at 2^q the grid's range of h, 40 to 50 at 2^40, becomes
-q to q + 10, and the rest of the grid stays. Each signature uses one of 2^h FORS
-instances, so the number r of signatures that land on a given instance follows Binomial(q_s, 2^−h).
-After r signatures each of the k trees of t = 2^a leaves has revealed up to r leaves, and a forger
-needs the leaf it must open revealed in every tree:
+budgets of `parameters.json`, 2^20 to 2^60: at 2^q the grid's range of h, 40 to 50 at 2^40,
+becomes q to q + 10, and the rest of the grid stays.
+
+Each signature uses one of 2^h FORS instances, so the number r of signatures that land on a given
+instance follows Binomial(q_s, 2^−h). After r signatures each of the k trees of t = 2^a leaves has
+revealed up to r leaves, and a forger needs the leaf it must open revealed in every tree:
 
     P(forgery | r) = (1 − (1 − 1/t)^r)^k
     P(forgery)     = Σ_r C(q_s, r)·2^(−h·r)·(1 − 2^−h)^(q_s − r)·P(forgery | r)
     security       = −log2(max(2^(−8n), P(forgery)))
 
 so 128 bits at most. Unlike the parameter script of the SPHINCS+ specification
-(`reference/original-sphincs-parameter-search.sage`), this uses the exact forgery factor instead of the bound
-(r/t)^k, and the maximum of the two attacks instead of their sum: a query cannot serve both, since
-their tweaks differ.
+(`reference/original-sphincs-parameter-search.sage`), this uses the exact forgery factor instead
+of the bound (r/t)^k, and the maximum of the two attacks instead of their sum: a query cannot
+serve both, since their tweaks differ.
 
-PORS+FP signs with k distinct leaves of one tree of t = k·2^a leaves, so r signatures reveal at most
-min(r·k, t) of them:
+PORS+FP signs with k distinct leaves of one tree of t = k·2^a leaves, so r signatures reveal at
+most min(r·k, t) of them:
 
     P(forgery | r) = C(min(r·k, t), k) / C(t, k)
 
-`model/security.sage` sums from r = 1 with 100-bit floats and stops past the mean once a term falls below
-2^−1250. The page sums in log2 to avoid underflow. Only r within 30·sqrt(λ + 1) + 30 of the mean
-λ = q_s / 2^h is summed: further out the binomial weight is below e^−450 of its peak. That keeps
-the work at O(sqrt(λ)); when even that exceeds 2^16 terms, the sum takes every s-th term and
-weights it by s. For the parameter grid λ ≤ 1, and every term from r = 1 is summed.
+`model/security.sage` sums from r = 1 with 100-bit floats and stops past the mean once a term
+falls below 2^−1250. The page sums in log2 to avoid underflow. Only r within 30·sqrt(λ + 1) + 30
+of the mean λ = q_s / 2^h is summed: further out the binomial weight is below e^−450 of its peak.
+That keeps the work at O(sqrt(λ)); when even that exceeds 2^16 terms, the sum takes every s-th
+term and weights it by s. For the parameter grid λ ≤ 1, and every term from r = 1 is summed.
 
 ## BGS-CC security
 
