@@ -28,6 +28,7 @@ env:
     analysis/global_X_thresholds.csv
     analysis/master_extremes_summary.csv
     site/data.json
+    site/data-q*.json
     document/content/images/sieve_step*.png
     document/content/images/concentric_diagram.png
     document/content/images/scatter_plot.png
@@ -51,7 +52,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ env.GENERATED_PATHS }}
-          key: generated-v1-${{ hashFiles('model/*.sage', 'scripts/*.sage', 'third_party/*.py', 'analysis/*.py', 'Makefile', 'parameters.json') }}
+          key: generated-v1-${{ hashFiles('model/*.sage', 'scripts/*.sage', 'third_party/*.py', 'bgs_cc/*', 'analysis/*.py', 'Makefile', 'parameters.json') }}
 
       - name: Generate (sweeps, derived tables, data.json, figures)
         if: steps.cache.outputs.cache-hit != 'true'
