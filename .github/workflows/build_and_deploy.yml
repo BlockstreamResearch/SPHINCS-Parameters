@@ -28,13 +28,7 @@ env:
     build/global_X_thresholds.csv
     site/data.json
     site/data-q*.json
-    document/content/images/sieve_step*.png
-    document/content/images/concentric_diagram.png
-    document/content/images/scatter_plot.png
-    document/content/images/comparison_regular.png
-    document/content/images/comparison_normalized.png
-    document/content/images/ideal_candidate_balanced.png
-    document/content/images/ideal_candidate_best.png
+    build/figures/*.png
     build/bgs_cc/q*_fts.csv
     build/bgs_cc/q*_fts.json
 

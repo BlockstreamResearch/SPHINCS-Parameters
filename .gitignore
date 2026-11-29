@@ -13,7 +13,6 @@ candidates.csv
 site/data.json
 site/data-q*.json
 build/
-document/content/images/
 
 # The report's LaTeX build; CI publishes the PDF as site/report.pdf
 *.aux
