@@ -648,7 +648,7 @@ function schemeForgeryExponent(scheme, h, k, a, q_s_log2 = Q_S_LOG2) {
 }
 
 // BGS-CC security (docs/model.md, BGS-CC security): the coverage bound of the
-// paper, eq. (28) with the tail of eq. (31), as tests/model.py computes it. The
+// paper, eq. (28) with the tail of eq. (31), as model/model.py computes it. The
 // local table is exact; everything after it is a sum of non-negative terms.
 
 // The local table goes up to this many signatures in one owner tree; with

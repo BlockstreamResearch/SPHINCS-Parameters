@@ -2,7 +2,7 @@
 
 Sizes are in bytes and costs in SHA-256 compressions (C). The hash output is n = 16 bytes.
 The pages compute the model in `site/js/model.js`, the Sage scripts in `model/costs.sage`,
-`model/bgs_cc.sage`, `model/stateful.sage` and `model/security.sage`, and `tests/model.py` ports it to check
+`model/bgs_cc.sage`, `model/stateful.sage` and `model/security.sage`, and `model/model.py` ports it to check
 both. The search grids and the fixed parameters are in `parameters.json`.
 
 ## Hash calls
@@ -206,13 +206,13 @@ and a budget without a search has no BGS-CC candidates. Their security is the co
 the paper, eq. (28) with the tail of eq. (31): the probability that one encoding attempt is
 accepted and that earlier signatures already disclosed every value it must open. The search,
 `scripts/bgs_cc_search.py`, sets Δ, with at most three set bits, so that the bound is at most
-2^−128.002, and evaluates it in floats over its whole region at once. `tests/model.py` evaluates
+2^−128.002, and evaluates it in floats over its whole region at once. `model/model.py` evaluates
 the bound set by set, for the paper's Table 6 and for a sample of the sets, and
 `scripts/bgs_cc_check.py` does so for every set of a file. The two evaluations share the local
 table of a code, eqs. (21) to (24), and nothing after it.
 
 The stateless page evaluates the same bound for a BGS-CC candidate of your own, at the budget of
-its slider (`site/js/model.js`, tested against `tests/model.py`). It also notes when the counter
+its slider (`site/js/model.js`, tested against `model/model.py`). It also notes when the counter
 search of some signature would run through all 2^32 counters with probability above 2^−64, the
 paper's eq. (20); the search keeps to that limit as well.
 

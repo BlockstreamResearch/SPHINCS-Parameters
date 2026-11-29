@@ -39,8 +39,8 @@ The first line searches a budget, both steps. The second repeats step 2 for ever
 the sets in git, in about a minute.
 
 The script needs numpy and nothing outside the repository. Sizes and costs are those of
-`tests/model.py`. The coverage bound of the paper, eqs. (21) to (31), is evaluated in floats on
-the exact local table of `tests/model.py`, and delta is the largest threshold, of at most three
+`model/model.py`. The coverage bound of the paper, eqs. (21) to (31), is evaluated in floats on
+the exact local table of `model/model.py`, and delta is the largest threshold, of at most three
 set bits, that keeps the bound at 2^-128.002 and the failure of the counter search over all
 signatures at 2^-64.
 
@@ -133,7 +133,7 @@ other costs do not pass.
   At each of the other budgets it was run on ten sets, at that budget: the three lowest in cover
   bits among the small codes, two with K > 1 and five spread over the file. It accepts all 100,
   within 0.0005 bits.
-- `tests/model.py` evaluates the bound set by set: it reproduces the 128-bit rows of the paper's
+- `model/model.py` evaluates the bound set by set: it reproduces the 128-bit rows of the paper's
   Table 6, and `tests/test_model.py` repeats it for a sample of the candidates of every budget.
   `scripts/bgs_cc_check.py [--budget Q | --budget all]` runs it over all sets of `q<Q>_sets.csv`
   (numpy, about an hour and a half on two cores for all budgets). On 29 November 2026 every one
