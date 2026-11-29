@@ -608,7 +608,7 @@ def bgs_site_data(q_s_log2=None):
         hyper[scheme] = {'fields': ['h', 'd', 'w', 'swn', 'size', 'kg', 'sg', 'sv', 'sv_worst'],
                          'rows': rows, 'count': sum(len(ks) for ks in trees), 'trees': trees}
     return {
-        'source': bgs_path(q),
+        'source': bgs_sets_path(q),
         'q_s_log2': q,
         'search': search,
         'schemes': list(BGS_SCHEMES),

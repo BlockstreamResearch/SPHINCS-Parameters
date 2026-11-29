@@ -167,7 +167,7 @@ def bgs_section(q_s_log2):
                              'rows': rows, 'count': count, 'trees': trees}
         print("{} at 2^{}: {} candidates".format(scheme, q_s_log2, count), file=sys.stderr)
     return {
-        'source': bgs_path(q_s_log2),
+        'source': bgs_sets_path(q_s_log2),
         'q_s_log2': int(q_s_log2),
         'search': search,
         'schemes': bgs_selected,

@@ -128,11 +128,18 @@ def bgs_path(q_s_log2=None, ext='.csv'):
     return os.path.splitext(PARAMETERS['bgs_cc']['fts'].format(q=int(q)))[0] + ext
 
 
+def bgs_sets_path(q_s_log2=None):
+    """The sets the BGS-CC search kept for a signature budget, the file in git
+    that the candidates are generated from."""
+    q = PARAMETERS['bgs_cc']['q_s_log2'] if q_s_log2 is None else q_s_log2
+    return PARAMETERS['bgs_cc']['sets'].format(q=int(q))
+
+
 def bgs_budgets():
     """The budgets of the stateless page that have a BGS-CC search: those
     with sets in git."""
     return [q for q in PARAMETERS['stateless']['budgets']
-            if os.path.exists(os.path.join(ROOT, PARAMETERS['bgs_cc']['sets'].format(q=int(q))))]
+            if os.path.exists(os.path.join(ROOT, bgs_sets_path(q)))]
 
 
 def bgs_fts_rows(q_s_log2=None):
