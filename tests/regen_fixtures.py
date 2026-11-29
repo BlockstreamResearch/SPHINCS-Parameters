@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare tests/fixtures.json with the values the code produces now.
 
-Model values come from tests/model.py. Row and pool counts come from the
+Model values come from model/model.py. Row and pool counts come from the
 generated files (analysis/*.csv and site/data.json) and are skipped without them.
 
     python3 tests/regen_fixtures.py           # list the values that differ
@@ -16,7 +16,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 FIXTURES = os.path.join(HERE, 'fixtures.json')
-sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, 'model'))
 
 import model as M  # noqa: E402
 

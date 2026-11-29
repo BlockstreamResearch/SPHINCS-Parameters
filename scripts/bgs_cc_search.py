@@ -10,9 +10,9 @@ searched; both are in git. Step 2 depends on the hypertrees of the explorer and 
 q<Q>_fts.csv, the sets with the hypertrees under which they are candidates, and
 q<Q>_fts.json; these are generated, by make data, and not in git. Q is the log2 of the
 signatures; the default is the budget of parameters.json. The script needs numpy and nothing
-outside this repository: the sizes and costs are those of tests/model.py, and the coverage
+outside this repository: the sizes and costs are those of model/model.py, and the coverage
 bound of the paper (Ren and Yu, ePrint 2026/2502, eqs. (21) to (31)) is evaluated here in
-floats, on the exact local table of tests/model.py. docs/bgs_cc.md says what the files rest
+floats, on the exact local table of model/model.py. docs/bgs_cc.md says what the files rest
 on.
 
 The region: codes c = (first, middle x (L - 1), last) with capacities 0 to 4 and L up to 8,
@@ -27,7 +27,7 @@ above 72. delta is the largest threshold, of at most three set bits, that keeps 
    that other candidate is at least as good in every metric of the explorer. Signing and
    verification count as equal within 1%.
 2. Over all codes, the candidates the explorer could show: each set under each hypertree of
-   its height (tests/model.py, bgs_hypertrees). Within a scheme and a w, a candidate stays if
+   its height (model/model.py, bgs_hypertrees). Within a scheme and a w, a candidate stays if
    no other beats it in size, KeyGen, SigGen and rho, with the average or the worst-case
    verification; SigGen and rho count as equal within --grain. A smaller size with a smaller
    rho is also a smaller SigVer, so SigVer needs no pass of its own.
@@ -57,7 +57,7 @@ for _name in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'VEC
 import numpy as np  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, 'tests'))
+sys.path.insert(0, os.path.join(ROOT, 'model'))
 import model as M  # noqa: E402
 
 OUT = os.path.join(ROOT, os.path.dirname(M.bgs_path()))    # bgs_cc/
@@ -243,7 +243,7 @@ def code_bits(N, K):
 def set_costs(c, E, K, r, u, b, h, delta, ell_n, eta):
     """Size, signing and verification of the few-time signature, eqs. (17) to (19), for sets
     of one code and one K; ell_n and eta are code_bits(N, K). Signing is the expected value,
-    in floats; tests/model.py rounds the counter search up."""
+    in floats; model/model.py rounds the counter search up."""
     n, L = M.N, len(c) - 1
     t = 2**L
     J = t * (c[L] + 3) + sum(2**(d + 1) * c[d] for d in range(L)) - 1

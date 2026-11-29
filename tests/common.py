@@ -1,13 +1,16 @@
-"""Paths, fixtures and helpers the test modules share."""
+"""Paths, fixtures, helpers and the Python model, M, that the test modules share."""
 import csv
 import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(ROOT, 'model'))
+import model as M  # noqa: E402,F401
 
 FIX = json.load(open(os.path.join(HERE, 'fixtures.json')))
 

@@ -1,10 +1,10 @@
-"""A second implementation of the cost model for the regression tests.
+"""The model in Python: costs.sage, bgs_cc.sage and stateful.sage again, on the standard library,
+with third_party/octopus_pmf.py for the PORS+FP grinding work.
 
-Ports model/costs.sage, model/bgs_cc.sage and model/stateful.sage to the Python standard library,
-with third_party/octopus_pmf.py for the PORS+FP grinding work. It shares no code with them, so
-the tests compare two independent implementations. For BGS-CC it also evaluates the coverage
-bound that the parameter sets of bgs_cc/ rest on. docs/model.md has the
-model, parameters.json the grids and fixed parameters.
+It shares no code with the Sage files, so the tests compare two independent implementations. The
+BGS-CC search and make check-local compute with it. For BGS-CC it also evaluates the coverage
+bound that the parameter sets of bgs_cc/ rest on. docs/model.md has the model, parameters.json
+the grids and fixed parameters.
 """
 import csv
 import json

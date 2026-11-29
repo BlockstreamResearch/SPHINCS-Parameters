@@ -1,4 +1,4 @@
-"""tests/model.py against tests/fixtures.json: the WOTS chain counts, SLH-DSA-128s,
+"""model/model.py against tests/fixtures.json: the WOTS chain counts, SLH-DSA-128s,
 the stateless and stateful parameter sets, the report's variants, and BGS-CC
 against the tables of its paper and the files of its search."""
 import os
@@ -7,8 +7,7 @@ import tempfile
 from fractions import Fraction
 from math import floor
 
-import model as M
-from common import FIX, missing, tuple_of
+from common import M, FIX, missing, tuple_of
 
 
 def test_wots_chain_counts():

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Writes the generated files, the sweep CSVs, site/data.json and the
-site/data-q*.json of the other budgets, from tests/model.py instead of Sage,
+site/data-q*.json of the other budgets, from model/model.py instead of Sage,
 so the tests of those files run without Sage. The security bits come from the
 stateless page's JavaScript. The BGS-CC candidates of bgs_cc/ are generated
 too, by step 2 of scripts/bgs_cc_search.py from the sets in git, which needs
@@ -22,7 +22,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, 'model'))
 
 import model as M  # noqa: E402
 
@@ -122,7 +122,7 @@ def stateless_pools(grid, sec):
 def meta_of(grid, pools):
     return {
         'version': 3,
-        'generator': 'tests/synth_generated.py (tests/model.py, not Sage)',
+        'generator': 'tests/synth_generated.py (model/model.py, not Sage)',
         'generated': datetime.date.today().isoformat(),
         'commit': 'local-synth',
         'grid': grid,

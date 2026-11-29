@@ -54,7 +54,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ env.GENERATED_PATHS }}
-          key: generated-v1-${{ hashFiles('model/*.sage', 'scripts/*.sage', 'third_party/*.py', 'bgs_cc/*', 'analysis/*.py', 'Makefile', 'parameters.json', 'scripts/*.py', 'tests/model.py') }}
+          key: generated-v1-${{ hashFiles('model/*.sage', 'model/*.py', 'scripts/*.sage', 'scripts/*.py', 'third_party/*.py', 'bgs_cc/*', 'analysis/*.py', 'Makefile', 'parameters.json') }}
 
       - name: Generate (sweeps, derived tables, data.json, figures)
         if: steps.cache.outputs.cache-hit != 'true'
