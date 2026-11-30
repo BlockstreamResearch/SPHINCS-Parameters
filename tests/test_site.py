@@ -305,7 +305,7 @@ console.log(JSON.stringify({ w: ALLOWED_W, w_optional: OPTIONAL_W, swn: WOTS_C_S
 
 
 def test_site_main():
-    """index.html (SHRINCS main): pinned cards must match the reference model."""
+    """index.html (SHRINCS main): pinned cards must match model/model.py."""
     js = page_js('index.html')
     js += """
 const out = {};

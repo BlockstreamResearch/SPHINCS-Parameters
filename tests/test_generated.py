@@ -1,6 +1,6 @@
 """The generated files, the sweep CSVs, site/data.json and the site/data-q*.json
 of the other budgets, against model/model.py and the fixtures; the BGS-CC
-tables also need the generated candidates of bgs_cc/. Without them
+tables also need the generated candidates of build/bgs_cc/. Without them
 (make generate) these tests are skipped, or fail with GENERATED_REQUIRED=1."""
 from common import M, FIX, CSVS, DATA_JSON, BUDGET_JSON, missing, csv_rows, site_data, budget_data
 
@@ -13,7 +13,7 @@ def test_csv_row_counts():
 
 
 def test_csv_full_consistency():
-    """Every row of both sweep CSVs must match the reference model exactly."""
+    """Every row of both sweep CSVs must match model/model.py exactly."""
     if missing(*CSVS):
         return
     for name in FIX['csv_rows']:
@@ -91,7 +91,7 @@ def test_data_json_stateless():
         assert r[idx['swn']] == 0 and r[idx['mmax']] == 0
     assert core_tuples == csv_tuples
     # Optional-w rows must be exactly the security-pass set (recovered from
-    # the unbound sweep CSV — FORS security is w-independent) capped by the
+    # the unbound sweep CSV: FORS security does not depend on w) capped by the
     # same size bound; their per-w counts are pinned in the fixtures.
     sec_pass = {tuple(int(r[x]) for x in 'hdka')
                 for r in csv_rows('all_unbound_candidates.csv')

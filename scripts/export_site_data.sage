@@ -3,7 +3,7 @@
 Writes site/data.json for the explorer and the stateful page: the SPX pool from
 build/all_size_capped_candidates.csv (make sweeps) with the optional w added,
 the W+C, W+C_F+C and W+C_P+FP pools from the sweep of costs.sage, the BGS-CC
-candidates of bgs_cc/ with the costs of bgs_cc.sage, and the XMSS-MT
+candidates of build/bgs_cc/ with the costs of bgs_cc.sage, and the XMSS-MT
 and UXMSS rows of stateful.sage. The pages check samples of it against their own
 model. Then writes site/data-q<budget>.json with the pools of each other budget
 of parameters.json, for the budget slider of the explorer.

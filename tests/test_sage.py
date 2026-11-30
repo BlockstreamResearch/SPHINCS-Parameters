@@ -29,7 +29,7 @@ def test_sage_preparser_hazards():
                     offenders.append(
                         f'{name}:{tok.start[0]} non-ASCII identifier {tok.string!r}')
         except tokenize.TokenError:
-            pass  # unterminated construct — already reported via ast.parse
+            pass  # unterminated construct, already reported via ast.parse
     assert not offenders, f'sage-file hazards: {offenders}'
 
 

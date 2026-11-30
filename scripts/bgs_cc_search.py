@@ -16,10 +16,11 @@ floats, on the exact local table of model/model.py. docs/bgs_cc.md says what the
 on.
 
 The region: codes c = (first, middle x (L - 1), last) with capacities 0 to 4 and L up to 8,
-then the neighbours of the codes that matter, one step in one capacity away; K up to 8, r up
+then the neighbours of the candidates' codes, one step in one capacity away; K up to 8, r up
 to 64, u up to 12, b up to 16; h from 20 to 72 at 2^40, moved along with the budget and never
 above 72. delta is the largest threshold, of at most three set bits, that keeps the bound at
-2^-128.002 and the failure of the counter search over all signatures at 2^-64.
+or below 2^-128.002 and the failure of the counter search, over all signatures, at or below
+2^-64.
 
 1. Per code, every (K, r, u, b, h) with such a delta, below the size bound under the smallest
    hypertree and within the signing cap. Of the sets with the same height and size, those that
@@ -630,7 +631,7 @@ def main():
     ap.add_argument('--cmax', type=int, default=4)
     ap.add_argument('--kmax', type=int, default=8)
     ap.add_argument('--refine', type=int, default=1,
-                    help='rounds of neighbours of the codes that matter, in this run')
+                    help="rounds of neighbours of the candidates' codes, in this run")
     ap.add_argument('--max-code-seconds', type=float, default=60,
                     help='leave out codes whose table is estimated to take longer')
     ap.add_argument('--grain', type=float, default=GRAIN,
