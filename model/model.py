@@ -147,9 +147,9 @@ def spx_metrics(h, d, k, a, w):
 
     c_fors = (k * 2**a * C_PRF + k * 2**a * C_TH1
               + k * (2**a - 1) * C_TH2 + thk)
-    # A layer costs a full tree, to sign and to verify. The top tree is never
-    # rebuilt: its root is the published public key, so the signature saves
-    # one WOTS-TW verification and its h' authentication path there.
+    # Signing rebuilds one tree per layer. In the top tree it needs only the
+    # authentication path: the root is the public key, so it saves one mean
+    # WOTS-TW verification and the h' nodes above its leaf.
     c_top_saved = wots_tw_mean_steps(w, 1) * C_TH1 + thl + hp * C_TH2
     sg = c_fors + (C_HMSG + C_PRFMSG) + d * c_merkle - c_top_saved
 

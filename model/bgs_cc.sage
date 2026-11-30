@@ -4,7 +4,7 @@ BGS-CC, the few-time signature of Ren and Yu (ePrint 2026/2502), in place of
 FORS under the hypertree of SPX or of W+C: sizes in bytes and costs in SHA-256
 compressions (docs/model.md, BGS-CC). The few-time configurations and their
 security come from the search (scripts/bgs_cc_search.py, bgs_cc/);
-scripts/export_site_data.sage loads this file for the two BGS-CC modes.
+scripts/export_site_data.sage loads this file for the two BGS-CC schemes.
 
   sage model/bgs_cc.sage scheme h d w K L r b u c E delta
   sage model/bgs_cc.sage W+C_BGS 36 4 16 1 6 8 1 6 2,3,4,4,4,4,4 11 74752
@@ -163,7 +163,7 @@ def bgs_fts_rows(q_s_log2=None):
 
 
 def bgs_search(q_s_log2=None):
-    """What the search covered: the .json beside the configurations."""
+    """What the search covered and kept: the .json beside the candidates."""
     with open(os.path.join(ROOT, bgs_path(q_s_log2, '.json'))) as f:
         return json.load(f)
 
