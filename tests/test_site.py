@@ -1,12 +1,11 @@
-"""The site's JavaScript under node: each page's numbers against tests/model.py
+"""The site's JavaScript under node: each page's numbers against model/model.py
 and the fixtures, its copies of parameters.json, its loading of site/data.json,
 and constructs the pages must avoid. Skipped without node."""
 import json
 import os
 import re
 
-import model as M
-from common import FIX, ROOT, DATA_JSON, BUDGET_JSON, missing, tuple_of, page_js, run_node, site_data
+from common import M, FIX, ROOT, DATA_JSON, BUDGET_JSON, missing, tuple_of, page_js, run_node, site_data
 
 
 def test_site_explorer():
@@ -61,7 +60,7 @@ console.log(JSON.stringify(out));
 
 def test_site_schemes():
     """The custom candidate of stateless.html computes W+C, FORS+C and PORS+FP
-    in the browser: the page's model against tests/model.py, on the frozen
+    in the browser: the page's model against model/model.py, on the frozen
     sage tuples and off the grid, and against a sample of the pools that sage
     exported."""
     js = page_js('stateless.html')
@@ -126,10 +125,10 @@ console.log(JSON.stringify(out));
 
 
 def test_site_bgs():
-    """The BGS-CC modes of stateless.html: the page's model against
-    tests/model.py on every few-time configuration of bgs_cc/ and
-    every hypertree, and the pools the page builds from site/data.json, with
-    and without the non-standard w."""
+    """The BGS-CC schemes of stateless.html: the page's model against
+    model/model.py on every set of the candidates and every hypertree, and the
+    pools the page builds from site/data.json, with and without the
+    non-standard w."""
     if missing(M.bgs_path()):
         return
     js = page_js('stateless.html')
@@ -202,7 +201,7 @@ console.log(JSON.stringify(out));
 
 def test_site_bgs_candidate():
     """A BGS-CC candidate of your own on stateless.html: the page's coverage
-    bound against tests/model.py and the cover bits of the search, the local
+    bound against model/model.py and the cover bits of the search, the local
     table entry by entry, the bound on the counter search, the costs, and
     what the form accepts."""
     js = page_js('stateless.html')
@@ -306,7 +305,7 @@ console.log(JSON.stringify({ w: ALLOWED_W, w_optional: OPTIONAL_W, swn: WOTS_C_S
 
 
 def test_site_main():
-    """index.html (SHRINCS main): pinned cards must match the reference model."""
+    """index.html (SHRINCS main): pinned cards must match model/model.py."""
     js = page_js('index.html')
     js += """
 const out = {};

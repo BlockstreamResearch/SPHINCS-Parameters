@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Compare tests/fixtures.json with the values the code produces now.
 
-Model values come from tests/model.py. Row and pool counts come from the
-generated files (analysis/*.csv and site/data.json) and are skipped without them.
+Model values come from model/model.py. Row and pool counts come from the
+generated files (build/*.csv and site/data.json) and are skipped without them.
 
     python3 tests/regen_fixtures.py           # list the values that differ
     python3 tests/regen_fixtures.py --write   # write them into tests/fixtures.json
@@ -16,7 +16,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 FIXTURES = os.path.join(HERE, 'fixtures.json')
-sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, 'model'))
 
 import model as M  # noqa: E402
 
@@ -63,8 +63,8 @@ def model_values(fx):
         update(entry, M.bgs_metrics(scheme, h, *ints(dw), *fts), METRICS)
     rows = M.bgs_fts_rows()
     fx['bgs_fts_count'] = len(rows)
-    # test_bgs_cover_bits evaluates these again: six of the configurations near
-    # the target whose code is small, which keeps the test quick
+    # test_bgs_cover_bits evaluates these again: six of the sets near the
+    # target whose code is small, which keeps the test quick
     near = [r for r in rows
             if r['bits'] < 129 and M.bgs_code_size(r['c'], r['E']) * 2**len(r['c']) <= 10000]
     fx['bgs_cover_bits'] = {
@@ -75,7 +75,7 @@ def model_values(fx):
 
 def pipeline_counts(fx):
     """Read the row and pool counts from the generated files. False if they are missing."""
-    csvs = {name: os.path.join(ROOT, 'analysis', name) for name in fx['csv_rows']}
+    csvs = {name: os.path.join(ROOT, 'build', name) for name in fx['csv_rows']}
     data_json = os.path.join(ROOT, 'site', 'data.json')
     if not all(os.path.exists(p) for p in [*csvs.values(), data_json]):
         return False

@@ -2,9 +2,9 @@
 """
 BGS-CC, the few-time signature of Ren and Yu (ePrint 2026/2502), in place of
 FORS under the hypertree of SPX or of W+C: sizes in bytes and costs in SHA-256
-compressions (docs/model.md, BGS-CC). The few-time configurations and their
-security come from the search (scripts/bgs_cc_search.py, bgs_cc/);
-scripts/export_site_data.sage loads this file for the two BGS-CC modes.
+compressions (docs/model.md, BGS-CC). The parameter sets and their security
+come from the search (scripts/bgs_cc_search.py, bgs_cc/);
+scripts/export_site_data.sage loads this file for the two BGS-CC schemes.
 
   sage model/bgs_cc.sage scheme h d w K L r b u c E delta
   sage model/bgs_cc.sage W+C_BGS 36 4 16 1 6 8 1 6 2,3,4,4,4,4,4 11 74752
@@ -45,8 +45,8 @@ def bgs_code_size(c, e):
 
 def compute_bgs_fts(h, K, L, r, b, u, c, E, delta):
     """{'size': bytes, 'sign', 'verify': compressions} of the BGS-CC signature
-    of one configuration at hypertree height h; the height only sets how many
-    blocks the encoder reads (docs/model.md, BGS-CC)."""
+    of one parameter set; its height h only decides how many blocks the
+    encoder reads (docs/model.md, BGS-CC)."""
     h, K, L, r, b, u, E, delta = (Integer(x) for x in (h, K, L, r, b, u, E, delta))
     c = [Integer(x) for x in c]
     assert len(c) == L + 1 and 0 <= E <= sum(c) and 1 <= delta <= 2**32
@@ -128,18 +128,24 @@ def bgs_path(q_s_log2=None, ext='.csv'):
     return os.path.splitext(PARAMETERS['bgs_cc']['fts'].format(q=int(q)))[0] + ext
 
 
+def bgs_sets_path(q_s_log2=None):
+    """The sets the BGS-CC search kept for a signature budget, the file in git
+    that the candidates are generated from."""
+    q = PARAMETERS['bgs_cc']['q_s_log2'] if q_s_log2 is None else q_s_log2
+    return PARAMETERS['bgs_cc']['sets'].format(q=int(q))
+
+
 def bgs_budgets():
     """The budgets of the stateless page that have a BGS-CC search: those
     with sets in git."""
     return [q for q in PARAMETERS['stateless']['budgets']
-            if os.path.exists(os.path.join(ROOT, PARAMETERS['bgs_cc']['sets'].format(q=int(q))))]
+            if os.path.exists(os.path.join(ROOT, bgs_sets_path(q)))]
 
 
 def bgs_fts_rows(q_s_log2=None):
-    """The few-time configurations of the candidates (bgs_cc/q<Q>_fts.csv):
-    dicts with the BGS_FTS_FIELDS, 'bits', the cover bits of the search, and
-    'trees': per scheme the (d, w) of the hypertrees the search kept for the
-    configuration."""
+    """The sets of the candidates (build/bgs_cc/q<Q>_fts.csv): dicts with the
+    BGS_FTS_FIELDS, 'bits', the cover bits of the search, and 'trees': per
+    scheme the (d, w) of the hypertrees the search kept for the set."""
     rows = []
     if not os.path.exists(os.path.join(ROOT, bgs_path(q_s_log2))):
         sys.exit(bgs_path(q_s_log2) + " is generated from the sets of the search: run python3 "
@@ -156,7 +162,7 @@ def bgs_fts_rows(q_s_log2=None):
 
 
 def bgs_search(q_s_log2=None):
-    """What the search covered: the .json beside the configurations."""
+    """What the search covered and kept: the .json beside the candidates."""
     with open(os.path.join(ROOT, bgs_path(q_s_log2, '.json'))) as f:
         return json.load(f)
 
@@ -170,9 +176,8 @@ def bgs_w(scheme):
 
 
 def bgs_hypertrees(scheme, heights):
-    """(h, d, w, swn) of the stateless grid for the heights of the few-time
-    configurations: every d of the grid that divides h, and every w of the
-    scheme."""
+    """(h, d, w, swn) of the stateless grid for the heights of the sets: every
+    d of the grid that divides h, and every w of the scheme."""
     grid = PARAMETERS['stateless']['grid']
     pairs = [(w, 0 if BGS_SCHEMES[scheme] == "SPX" else SWN[w]) for w in bgs_w(scheme)]
     return [(h, d, w, swn) for w, swn in pairs for h in sorted(heights)

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Writes the generated files, the sweep CSVs, site/data.json and the
-site/data-q*.json of the other budgets, from tests/model.py instead of Sage,
+site/data-q*.json of the other budgets, from model/model.py instead of Sage,
 so the tests of those files run without Sage. The security bits come from the
-stateless page's JavaScript. The BGS-CC candidates of bgs_cc/ are generated
-too, by step 2 of scripts/bgs_cc_search.py from the sets in git, which needs
-numpy; their security bits are those of the search. The PORS+FP pools need
+stateless page's JavaScript. The BGS-CC candidates of build/bgs_cc/ are
+generated too, by step 2 of scripts/bgs_cc_search.py from the sets in git,
+which needs numpy; their security bits are those of the search. The PORS+FP pools need
 Sage and are left out.
 make check-local runs:
 
@@ -22,7 +22,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, 'model'))
 
 import model as M  # noqa: E402
 
@@ -122,7 +122,7 @@ def stateless_pools(grid, sec):
 def meta_of(grid, pools):
     return {
         'version': 3,
-        'generator': 'tests/synth_generated.py (tests/model.py, not Sage)',
+        'generator': 'tests/synth_generated.py (model/model.py, not Sage)',
         'generated': datetime.date.today().isoformat(),
         'commit': 'local-synth',
         'grid': grid,
@@ -145,7 +145,7 @@ def spx_csv_row(label, h, d, k, a, w, security):
 
 
 def bgs_candidates():
-    """bgs_cc/q<Q>_fts.csv and .json of every budget that has sets."""
+    """build/bgs_cc/q<Q>_fts.csv and .json of every budget that has sets."""
     try:
         import numpy  # noqa: F401
     except ImportError:
@@ -163,7 +163,7 @@ def main():
     passing = {t for t, bits in sec.items() if bits >= P['security_bits']}
     pairs = hd_pairs(GRID)
 
-    # The sweep CSVs: the grid's w only, as slhdsa-2to40.sage
+    # The sweep CSVs: the grid's w only, as sweep.sage
     std = spx_csv_row('STANDARD', *BASELINE, std_sec)
     for name, max_size in (('all_size_capped_candidates.csv', GRID['max_size']),
                            ('all_unbound_candidates.csv', 10**8)):
@@ -179,7 +179,8 @@ def main():
                             continue
                         rows.append(r)
         rows.sort(key=lambda r: r['size'])
-        path = os.path.join(ROOT, 'analysis', name)
+        os.makedirs(os.path.join(ROOT, 'build'), exist_ok=True)
+        path = os.path.join(ROOT, 'build', name)
         with open(path, 'w', newline='') as f:
             wtr = csv.DictWriter(f, fieldnames=CSV_FIELDS)
             wtr.writeheader()

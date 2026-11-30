@@ -2,7 +2,7 @@
 """
 Sizes in bytes and costs in SHA-256 compressions of SLH-DSA (SPX) and the
 report's variants W+C, W+C_F+C and W+C_P+FP for (h, d, k, a, w), and the sweep
-that slhdsa-2to40.sage and export_site_data.sage share. docs/model.md has the
+that sweep.sage and export_site_data.sage share. docs/model.md has the
 model; PARAMETER_SETS holds the parameter sets of the report's tables.
 
   sage model/costs.sage [--table [log2 q_s]]   (those sets as CSV, or as tables)
@@ -211,7 +211,7 @@ def compute_nu(l: int, paramsum: int, w: int) -> int:
         nu = sum(_digit_strings(l - 1, paramsum - last, w) for last in range(0, w, 2**pad))
     if nu == 0:
         print(f"Warning: ν computed as zero for l={l}, paramsum={paramsum}, w={w}. This may lead to division by zero.")
-        nu = 1  # Avoid division by zero
+        nu = 1
     return nu
 
 def compute_wots_c_search(l, swn, w):
@@ -273,9 +273,9 @@ def compute_size(h, d, a, k, w, scheme, mmax=0):
 
 
 def compute_top_layer_saving(h_prime, w, swn, scheme):
-    """The number of compressions which can be saved by SigGen (on the top level). 
-    Root is the public key, so the signer does not recompute it: it skips the 
-    verification of its own WOTS signature there, the mean for WOTS-TW, and the h' nodes above it."""
+    """Compressions SigGen saves in the top tree. Its root is the public key,
+    so the signer does not recompute it: it skips the verification of its own
+    WOTS signature there, the mean for WOTS-TW, and the h' nodes above it."""
     l = compute_wots_l(scheme, w)
     Thl = compute_Th(l)
     if scheme == "SPX":
@@ -536,12 +536,11 @@ def generate_table(q_s_filter=None):
         print(f"No parameter sets found for q_s=2^{q_s_filter}")
         return
 
-    # Group results by q_s for section headers
     q_s_groups = {}
     for r in results:
         q_s_groups.setdefault(r['q_s'], []).append(r)
 
-    # Column definitions: (header, key, width, format_func)
+    # (header, key, width, format)
     columns = [
         ("Scheme", 'scheme', 10, str),
         ("h", 'h', 4, str),
@@ -558,24 +557,20 @@ def generate_table(q_s_filter=None):
         ("C/byte", 'compressions_per_byte', 6, lambda x: f"{x:.2f}"),
     ]
 
-    # Calculate total width
     total_width = sum(w for _, _, w, _ in columns) + len(columns) - 1
 
     for q_s in sorted(q_s_groups.keys(), reverse=True):
         group = q_s_groups[q_s]
 
-        # Section header
         print()
         print("=" * total_width)
         print(f" 2^{q_s} signatures ".center(total_width, "="))
         print("=" * total_width)
 
-        # Column headers
         header_line = " ".join(h.center(w) for h, _, w, _ in columns)
         print(header_line)
         print("-" * total_width)
 
-        # Data rows
         for r in group:
             row_parts = []
             for _, key, width, fmt in columns:
@@ -617,14 +612,10 @@ def compute_single(scheme, q_s_log2, h, d, a, k, w, swn):
 # Scripts that load this file for its functions set COSTS_SAGE_NO_MAIN: load()
 # runs it in their namespace, where __name__ is '__main__'.
 if __name__ == "__main__" and not os.environ.get("COSTS_SAGE_NO_MAIN"):
-    import sys
-
     if len(sys.argv) > 1 and sys.argv[1] == "--table":
-        # Optional: --table 40 to filter by q_s
         q_s_filter = int(sys.argv[2]) if len(sys.argv) > 2 else None
         generate_table(q_s_filter)
     elif len(sys.argv) > 1 and sys.argv[1] == "--params":
-        # Usage: sage model/costs.sage --params scheme q_s k a h d w swn
         if len(sys.argv) != 10:
             print("Usage: sage model/costs.sage --params scheme q_s k a h d w swn")
             print("  scheme: SPX, W+C, W+C_F+C, W+C_P+FP")

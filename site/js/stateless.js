@@ -46,9 +46,9 @@ function poolFromData(data, scheme) {
   });
 }
 
-// The pool of a BGS-CC scheme: each few-time configuration of data.json under
-// the hypertrees the search kept for it, which `trees` lists as rows of the
-// scheme's hypertrees. The two parts add up (model.js, bgsMetrics).
+// The pool of a BGS-CC scheme: each set of data.json under the hypertrees the
+// search kept for it, which `trees` lists as rows of the scheme's hypertrees.
+// The two parts add up (model.js, bgsMetrics).
 function bgsPoolFromData(data, scheme) {
   const g = data.bgs_cc, table = g.hypertrees[scheme];
   const fi = fieldIndex(g.fts), ti = fieldIndex(table);
@@ -359,8 +359,6 @@ function distanceColor(t) {
   const hue = 220 - 220 * t;
   return `hsl(${hue}, 70%, 50%)`;
 }
-
-const STEP_COLORS = ['#f87171', '#fb923c', '#facc15', '#a3e635', '#22d3ee'];
 
 function renderScatter(eliminatedAt, survivors, winner) {
   const canvas = document.getElementById('scatter');
@@ -877,8 +875,8 @@ function attachScatterHover() {
   });
 }
 
-// A sample of the BGS-CC tables of data.json against the model: the few-time
-// configurations and the hypertrees. Returns the number of rows that disagree.
+// A sample of the BGS-CC tables of data.json against the model: the sets and
+// the hypertrees. Returns the number of rows that disagree.
 function selfCheckBgs(g) {
   let bad = 0;
   const fi = fieldIndex(g.fts);
@@ -887,13 +885,13 @@ function selfCheckBgs(g) {
     const m = bgsFtsMetrics({ h: f[fi.h], K: f[fi.K], L: f[fi.L], r: f[fi.r], b: f[fi.b],
                               u: f[fi.u], c: f[fi.c], E: f[fi.E], delta: f[fi.delta] });
     if (m.size !== f[fi.size] || m.sg !== f[fi.sg] || m.sv !== f[fi.sv]) {
-      bad++; console.error('data.json BGS-CC configuration disagrees with local formulas:', f, m);
+      bad++; console.error('data.json BGS-CC set disagrees with local formulas:', f, m);
     }
   }
   for (const scheme of g.schemes) {
     const table = g.hypertrees[scheme], ti = fieldIndex(table);
     if (table.trees.length !== g.fts.rows.length) {
-      bad++; console.error('data.json BGS-CC candidates do not match the configurations:', scheme);
+      bad++; console.error('data.json BGS-CC candidates do not match the sets:', scheme);
     }
     for (let i = 0; i < table.rows.length; i += Math.max(1, Math.floor(table.rows.length / 10))) {
       const t = table.rows[i];

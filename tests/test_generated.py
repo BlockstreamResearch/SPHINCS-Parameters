@@ -1,9 +1,8 @@
 """The generated files, the sweep CSVs, site/data.json and the site/data-q*.json
-of the other budgets, against tests/model.py and the fixtures; the BGS-CC
-tables also need the generated candidates of bgs_cc/. Without them
+of the other budgets, against model/model.py and the fixtures; the BGS-CC
+tables also need the generated candidates of build/bgs_cc/. Without them
 (make generate) these tests are skipped, or fail with GENERATED_REQUIRED=1."""
-import model as M
-from common import FIX, CSVS, DATA_JSON, BUDGET_JSON, missing, csv_rows, site_data, budget_data
+from common import M, FIX, CSVS, DATA_JSON, BUDGET_JSON, missing, csv_rows, site_data, budget_data
 
 
 def test_csv_row_counts():
@@ -14,7 +13,7 @@ def test_csv_row_counts():
 
 
 def test_csv_full_consistency():
-    """Every row of both sweep CSVs must match the reference model exactly."""
+    """Every row of both sweep CSVs must match model/model.py exactly."""
     if missing(*CSVS):
         return
     for name in FIX['csv_rows']:
@@ -92,7 +91,7 @@ def test_data_json_stateless():
         assert r[idx['swn']] == 0 and r[idx['mmax']] == 0
     assert core_tuples == csv_tuples
     # Optional-w rows must be exactly the security-pass set (recovered from
-    # the unbound sweep CSV — FORS security is w-independent) capped by the
+    # the unbound sweep CSV: FORS security does not depend on w) capped by the
     # same size bound; their per-w counts are pinned in the fixtures.
     sec_pass = {tuple(int(r[x]) for x in 'hdka')
                 for r in csv_rows('all_unbound_candidates.csv')
@@ -133,7 +132,7 @@ def test_data_json_variant_pools():
 
 def test_data_json_budgets():
     """The other budgets of the stateless page, one file each: the grid moved
-    with the budget, every row against tests/model.py, the pool counts, and
+    with the budget, every row against model/model.py, the pool counts, and
     BGS-CC where the budget has a search."""
     if missing(DATA_JSON):
         return
@@ -207,8 +206,8 @@ def test_data_json_stateful():
 
 
 def test_data_json_bgs():
-    """The BGS-CC tables: every few-time configuration of bgs_cc/,
-    every hypertree of both schemes and the candidates against tests/model.py."""
+    """The BGS-CC tables: every set of the candidates, every hypertree of both
+    schemes and the candidates against model/model.py."""
     if missing(DATA_JSON, M.bgs_path(), M.bgs_path(ext='.json')):
         return
     d = site_data()

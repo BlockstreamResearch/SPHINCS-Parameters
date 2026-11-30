@@ -1,9 +1,9 @@
 {
  "_about": [
-  "Search grids and fixed parameters, read by the Sage scripts, tests/model.py and tests/synth_generated.py.",
+  "Search grids and fixed parameters, read by model/costs.sage and model/model.py.",
   "scripts/export_site_data.sage copies the stateless grid and the UXMSS bounds into site/data.json; docs/model.md explains the values.",
   "stateless.budgets: the signature budgets (log2) the stateless page offers. grid is the one of grid.q_s_log2; at another budget its h range moves by the difference.",
-  "bgs_cc: the BGS-CC parameter sets of a budget ({q} in fts, a budget without the file has no BGS-CC) and the default budget; their hypertrees take d and w from the stateless grid, with w_optional."
+  "bgs_cc: per budget {q}, sets is the file of the BGS-CC parameter sets the search kept (in git; a budget without it has no BGS-CC) and fts the file of the candidates generated from them. q_s_log2 is the default budget. The hypertrees take d and w from the stateless grid, with w_optional."
  ],
  "baseline": {"h": 63, "d": 7, "k": 14, "a": 12, "w": 16, "q_s_log2": 64},
  "security_bits": 128,
@@ -17,7 +17,7 @@
  },
  "bgs_cc": {
   "sets": "bgs_cc/q{q}_sets.csv",
-  "fts": "bgs_cc/q{q}_fts.csv",
+  "fts": "build/bgs_cc/q{q}_fts.csv",
   "q_s_log2": 40
  },
  "stateful": {

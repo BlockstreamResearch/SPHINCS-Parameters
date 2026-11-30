@@ -331,9 +331,9 @@ function slhMetrics(p) {
   const forsLeaves = Math.pow(2, p.a);
   const cFors = p.k * forsLeaves * C_PRF + p.k * forsLeaves * C_Th1
               + p.k * (forsLeaves - 1) * C_Th2 + Thk;
-  // A layer costs a full tree, to sign and to verify. The top tree is never
-  // rebuilt: its root is the published public key, so the signature saves one
-  // WOTS-TW verification and its h' authentication path there.
+  // Signing rebuilds one tree per layer. In the top tree it needs only the
+  // authentication path: the root is the public key, so it saves one mean
+  // WOTS-TW verification and the h' nodes above its leaf.
   const cTopSaved = wotsTwMeanSteps(p.w, 1) * C_Th1 + Thl + hp * C_Th2;
   const sg = cFors + C_Hmsg + C_PRFmsg + p.d * cMerkle - cTopSaved;
 
@@ -523,7 +523,7 @@ function hypertreeMetrics(h, d, w, ots) {
 }
 
 // Size and costs of BGS-CC under a hypertree, for p = { h, d, w } and the
-// few-time configuration p.bgs = { K, L, r, b, u, c, E, delta }: the two parts
+// few-time parameters p.bgs = { K, L, r, b, u, c, E, delta }: the two parts
 // add up.
 function bgsMetrics(scheme, p) {
   const ht = hypertreeMetrics(p.h, p.d, p.w, BGS_SCHEMES[scheme]);
@@ -648,7 +648,7 @@ function schemeForgeryExponent(scheme, h, k, a, q_s_log2 = Q_S_LOG2) {
 }
 
 // BGS-CC security (docs/model.md, BGS-CC security): the coverage bound of the
-// paper, eq. (28) with the tail of eq. (31), as tests/model.py computes it. The
+// paper, eq. (28) with the tail of eq. (31), as model/model.py computes it. The
 // local table is exact; everything after it is a sum of non-negative terms.
 
 // The local table goes up to this many signatures in one owner tree; with

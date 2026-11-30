@@ -1,10 +1,10 @@
-"""A second implementation of the cost model for the regression tests.
+"""The model in Python: costs.sage, bgs_cc.sage and stateful.sage again, on the standard library,
+with third_party/octopus_pmf.py for the PORS+FP grinding work.
 
-Ports model/costs.sage, model/bgs_cc.sage and model/stateful.sage to the Python standard library,
-with third_party/octopus_pmf.py for the PORS+FP grinding work. It shares no code with them, so
-the tests compare two independent implementations. For BGS-CC it also evaluates the coverage
-bound that the parameter sets of bgs_cc/ rest on. docs/model.md has the
-model, parameters.json the grids and fixed parameters.
+It shares no code with the Sage files, so the tests compare two independent implementations. The
+BGS-CC search and make check-local compute with it. For BGS-CC it also evaluates the coverage
+bound that the parameter sets of bgs_cc/ rest on. docs/model.md has the model, parameters.json
+the grids and fixed parameters.
 """
 import csv
 import json
@@ -147,9 +147,9 @@ def spx_metrics(h, d, k, a, w):
 
     c_fors = (k * 2**a * C_PRF + k * 2**a * C_TH1
               + k * (2**a - 1) * C_TH2 + thk)
-    # A layer costs a full tree, to sign and to verify. The top tree is never
-    # rebuilt: its root is the published public key, so the signature saves
-    # one WOTS-TW verification and its h' authentication path there.
+    # Signing rebuilds one tree per layer. In the top tree it needs only the
+    # authentication path: the root is the public key, so it saves one mean
+    # WOTS-TW verification and the h' nodes above its leaf.
     c_top_saved = wots_tw_mean_steps(w, 1) * C_TH1 + thl + hp * C_TH2
     sg = c_fors + (C_HMSG + C_PRFMSG) + d * c_merkle - c_top_saved
 
@@ -430,8 +430,8 @@ def bgs_code_size(c, e):
 
 def bgs_fts_metrics(h, K, L, r, b, u, c, E, delta):
     """Size (bytes) and signing and verification compressions of the BGS-CC
-    signature of one configuration at hypertree height h; the height only sets
-    how many blocks the encoder reads."""
+    signature of one parameter set; its height h only decides how many blocks
+    the encoder reads."""
     assert len(c) == L + 1 and 0 <= E <= sum(c) and 1 <= delta <= 2**32
     t, B, O = 2**L, 2**b, 2**u
     words = bgs_code_size(c, E)**(r * K)        # codeword choices of one encoding
@@ -487,8 +487,8 @@ def bgs_metrics(scheme, h, d, w, K, L, r, b, u, c, E, delta):
 
 
 def bgs_key(key):
-    """'h|K,L,r,b,u|c|E,delta', the few-time configuration of a fixture key,
-    as the arguments of bgs_fts_metrics."""
+    """'h|K,L,r,b,u|c|E,delta', the parameter set of a fixture key, as the
+    arguments of bgs_fts_metrics."""
     h, shape, c, tail = key.split('|')
     K, L, r, b, u = (int(x) for x in shape.split(','))
     E, delta = (int(x) for x in tail.split(','))
@@ -537,10 +537,9 @@ def _bgs_rows(relpath, trees):
 
 
 def bgs_fts_rows(q_s_log2=None):
-    """The few-time configurations of the candidates (bgs_cc/q<Q>_fts.csv), as
-    dicts with the BGS_FTS_FIELDS, 'bits', the search's cover bits, and
-    'trees': per scheme the (d, w) of the hypertrees the search kept for the
-    configuration."""
+    """The sets of the candidates (build/bgs_cc/q<Q>_fts.csv), as dicts with
+    the BGS_FTS_FIELDS, 'bits', the search's cover bits, and 'trees': per
+    scheme the (d, w) of the hypertrees the search kept for the set."""
     return _bgs_rows(bgs_path(q_s_log2), True)
 
 
@@ -571,9 +570,8 @@ def bgs_w(scheme):
 
 
 def bgs_hypertrees(scheme, heights):
-    """(h, d, w, swn) of the stateless grid for the heights of the few-time
-    configurations: every d of the grid that divides h, and every w of the
-    scheme."""
+    """(h, d, w, swn) of the stateless grid for the heights of the sets: every
+    d of the grid that divides h, and every w of the scheme."""
     grid = PARAMETERS['stateless']['grid']
     pairs = [(w, SWN[w] if BGS_SCHEMES[scheme] else 0) for w in bgs_w(scheme)]
     return [(h, d, w, swn) for w, swn in pairs for h in sorted(heights)
@@ -582,33 +580,32 @@ def bgs_hypertrees(scheme, heights):
 
 def bgs_site_data(q_s_log2=None):
     """The bgs_cc section of site/data.json, or of the file of another budget:
-    the few-time configurations with their size and costs and, per scheme, the
-    hypertrees of their heights and the candidates. A candidate is a
-    configuration under one of the hypertrees the search kept for it: 'trees'
-    holds, per configuration, their rows."""
+    the sets with their size and costs and, per scheme, the hypertrees of
+    their heights and the candidates. A candidate is a set under one of the
+    hypertrees the search kept for it: 'trees' holds, per set, their rows."""
     q = PARAMETERS['bgs_cc']['q_s_log2'] if q_s_log2 is None else q_s_log2
     max_size = PARAMETERS['stateless']['grid']['max_size']
-    configs = bgs_fts_rows(q)
+    sets = bgs_fts_rows(q)
     search = bgs_search(q)
     assert search['region']['q_s_log2'] == q, (q, search['region'])
     fts_rows = []
-    for r in configs:
+    for r in sets:
         m = bgs_fts_metrics(*[r[k] for k in BGS_FTS_FIELDS])
         fts_rows.append([r[k] for k in BGS_FTS_FIELDS] + [r['bits'], m['size'], m['sg'], m['sv']])
     hyper = {}
     for scheme in BGS_SCHEMES:
         rows, row_of = [], {}
-        for h, d, w, swn in bgs_hypertrees(scheme, {r['h'] for r in configs}):
+        for h, d, w, swn in bgs_hypertrees(scheme, {r['h'] for r in sets}):
             m = hypertree_metrics(h, d, w, swn)
             row_of[h, d, w] = len(rows)
             rows.append([h, d, w, swn, m['size'], m['kg'], m['sg'], m['sv'], m['sv_worst']])
-        trees = [[row_of[r['h'], d, w] for d, w in r['trees'][scheme]] for r in configs]
+        trees = [[row_of[r['h'], d, w] for d, w in r['trees'][scheme]] for r in sets]
         for fts, ks in zip(fts_rows, trees):
             assert all(fts[-3] + rows[k][4] < max_size for k in ks), fts
         hyper[scheme] = {'fields': ['h', 'd', 'w', 'swn', 'size', 'kg', 'sg', 'sv', 'sv_worst'],
                          'rows': rows, 'count': sum(len(ks) for ks in trees), 'trees': trees}
     return {
-        'source': bgs_path(q),
+        'source': bgs_sets_path(q),
         'q_s_log2': q,
         'search': search,
         'schemes': list(BGS_SCHEMES),

@@ -10,15 +10,9 @@ bgs_cc/tables.sqlite
 
 # make generate
 candidates.csv
-analysis/all_size_capped_candidates.csv
-analysis/all_unbound_candidates.csv
-analysis/global_X_thresholds.csv
-analysis/master_extremes_summary.csv
 site/data.json
 site/data-q*.json
-bgs_cc/q*_fts.csv
-bgs_cc/q*_fts.json
-document/content/images/
+build/
 
 # The report's LaTeX build; CI publishes the PDF as site/report.pdf
 *.aux

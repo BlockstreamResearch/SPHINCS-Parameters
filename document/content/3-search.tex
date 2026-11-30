@@ -75,7 +75,7 @@ Table~\ref{tab:minimal_metric_each} confirms what one would suspect: each metric
 In the next experiment, we look for ``average'' candidates whose metrics all stay below a uniform threshold $X \cdot \mathsf{std}$ (the filter is applied to every metric, with the exception of the maximum signature size $\leq \mathsf{std}$). By gradually increasing $X$, we obtain the following picture.
 \begin{figure}[!ht]
     \centering
-    \includegraphics[width=0.8\textwidth]{content/images/concentric_diagram.png}
+    \includegraphics[width=0.8\textwidth]{../build/figures/concentric_diagram.png}
     \caption{Global Minimax Expansion: Concentric Euler diagram illustrating the volume of candidates unlocked at expanding uniform multiplier thresholds.}
     \label{fig:concentric_minimax}
 \end{figure}
@@ -118,7 +118,7 @@ To build intuition, suppose we care about only two metrics — signature size an
 
 \begin{figure}[!ht]
     \centering
-    \includegraphics[width=0.7\textwidth]{content/images/scatter_plot.png}
+    \includegraphics[width=0.7\textwidth]{../build/figures/scatter_plot.png}
     \caption{Visualization of Candidates with Prioritization of Size and SigGen.}
     \label{fig:scatter_plot}
 \end{figure}
@@ -141,21 +141,21 @@ The filtering process is shown in Figure~\ref{fig:full_filtering_process}.
     % Row 1
     \begin{subfigure}[b]{0.32\textwidth}
         \centering
-        \includegraphics[width=\textwidth]{content/images/sieve_step1_initial.png}
+        \includegraphics[width=\textwidth]{../build/figures/sieve_step1_initial.png}
         \caption{Initial Pool}
         \label{fig:sieve_1}
     \end{subfigure}
     \hfill
     \begin{subfigure}[b]{0.32\textwidth}
         \centering
-        \includegraphics[width=\textwidth]{content/images/sieve_step2_size.png}
+        \includegraphics[width=\textwidth]{../build/figures/sieve_step2_size.png}
         \caption{Size}
         \label{fig:sieve_2}
     \end{subfigure}
     \hfill
     \begin{subfigure}[b]{0.32\textwidth}
         \centering
-        \includegraphics[width=\textwidth]{content/images/sieve_step3_keygen.png}
+        \includegraphics[width=\textwidth]{../build/figures/sieve_step3_keygen.png}
         \caption{KeyGen}
         \label{fig:sieve_3}
     \end{subfigure}
@@ -165,21 +165,21 @@ The filtering process is shown in Figure~\ref{fig:full_filtering_process}.
     % Row 2
     \begin{subfigure}[b]{0.32\textwidth}
         \centering
-        \includegraphics[width=\textwidth]{content/images/sieve_step4_siggen.png}
+        \includegraphics[width=\textwidth]{../build/figures/sieve_step4_siggen.png}
         \caption{SigGen}
         \label{fig:sieve_4}
     \end{subfigure}
     \hfill
     \begin{subfigure}[b]{0.32\textwidth}
         \centering
-        \includegraphics[width=\textwidth]{content/images/sieve_step5_verify.png}
+        \includegraphics[width=\textwidth]{../build/figures/sieve_step5_verify.png}
         \caption{SigVer}
         \label{fig:sieve_5}
     \end{subfigure}
     \hfill
     \begin{subfigure}[b]{0.32\textwidth}
         \centering
-        \includegraphics[width=\textwidth]{content/images/sieve_step6_rho.png}
+        \includegraphics[width=\textwidth]{../build/figures/sieve_step6_rho.png}
         \caption{$\rho$}
         \label{fig:sieve_6}
     \end{subfigure}
@@ -228,7 +228,7 @@ The result for the first case is shown below.
 
 \begin{figure}[htbp]
     \centering
-    \includegraphics[width=0.75\textwidth]{content/images/sieve_step7_distance_1.png}
+    \includegraphics[width=0.75\textwidth]{../build/figures/sieve_step7_distance_1.png}
     \caption{Visualization of the Search for Case 1.}
     \label{fig:distance_plot_1}
 \end{figure}
@@ -261,7 +261,7 @@ For the second case, we have the following picture:
 
 \begin{figure}[htbp]
     \centering
-    \includegraphics[width=0.75\textwidth]{content/images/sieve_step7_distance_2.png}
+    \includegraphics[width=0.75\textwidth]{../build/figures/sieve_step7_distance_2.png}
     \caption{Visualization of the Search for Case 2.}
     \label{fig:distance_plot_2}
 \end{figure}
@@ -379,14 +379,14 @@ The outcome of each distance method is shown in Figure~\ref{fig:distance_result_
     \centering
     \begin{subfigure}[b]{0.49\textwidth}
         \centering
-        \includegraphics[width=\textwidth]{content/images/comparison_regular.png}
+        \includegraphics[width=\textwidth]{../build/figures/comparison_regular.png}
         \caption{Regular Weighted Distance Result}
         \label{fig:regular-weighted}
     \end{subfigure}
     \hfill
     \begin{subfigure}[b]{0.49\textwidth}
         \centering
-        \includegraphics[width=\textwidth]{content/images/comparison_normalized.png}
+        \includegraphics[width=\textwidth]{../build/figures/comparison_normalized.png}
         \caption{Metric-Normalized Weighted Distance Result}
         \label{fig:metric-normalised}
     \end{subfigure}

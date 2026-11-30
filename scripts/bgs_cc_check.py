@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Evaluates the coverage bound of every parameter set of bgs_cc/q<Q>_sets.csv
 again and compares it with the file's cover_bits. The local table of each code
-is the exact one of tests/model.py; the sums after it are those of its
+is the exact one of model/model.py; the sums after it are those of its
 bgs_cover_bits, with numpy, and what depends on the code alone is computed once
 for all the sets of the code, of every budget asked for.
 scripts/bgs_cc_search.py sums differently, over its whole region at once, so
@@ -25,12 +25,11 @@ from multiprocessing import get_context
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, 'tests'))
+sys.path.insert(0, os.path.join(ROOT, 'model'))
 import model as M  # noqa: E402
 
 M_CUT = 24                                     # as the search: the local table is exact up to here
 Q_TOP = 160                                    # the most signatures at one instance that are summed
-TARGET = M.PARAMETERS['security_bits']
 ROUNDING = 6e-4                                # the file rounds to 0.001
 SPARE = 150                                    # bits from which the values are not compared
 

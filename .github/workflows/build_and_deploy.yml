@@ -23,21 +23,13 @@ concurrency:
 
 env:
   GENERATED_PATHS: |
-    analysis/all_size_capped_candidates.csv
-    analysis/all_unbound_candidates.csv
-    analysis/global_X_thresholds.csv
-    analysis/master_extremes_summary.csv
+    build/all_size_capped_candidates.csv
+    build/all_unbound_candidates.csv
     site/data.json
     site/data-q*.json
-    document/content/images/sieve_step*.png
-    document/content/images/concentric_diagram.png
-    document/content/images/scatter_plot.png
-    document/content/images/comparison_regular.png
-    document/content/images/comparison_normalized.png
-    document/content/images/ideal_candidate_balanced.png
-    document/content/images/ideal_candidate_best.png
-    bgs_cc/q*_fts.csv
-    bgs_cc/q*_fts.json
+    build/figures/*.png
+    build/bgs_cc/q*_fts.csv
+    build/bgs_cc/q*_fts.json
 
 jobs:
   generate:
@@ -54,18 +46,13 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ env.GENERATED_PATHS }}
-          key: generated-v1-${{ hashFiles('model/*.sage', 'scripts/*.sage', 'third_party/*.py', 'bgs_cc/*', 'analysis/*.py', 'Makefile', 'parameters.json', 'scripts/*.py', 'tests/model.py') }}
+          key: generated-v1-${{ hashFiles('model/*.sage', 'model/*.py', 'scripts/*.sage', 'scripts/*.py', 'third_party/*.py', 'bgs_cc/*', 'Makefile', 'parameters.json') }}
 
-      - name: Generate (sweeps, derived tables, data.json, figures)
+      - name: Generate (sweeps, data.json, figures)
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
           apt-get update -qq && apt-get install -y -qq make
-          # Sage ships its own numpy/scipy/matplotlib. Constrain pip to the versions already installed so it
-          # only adds packages: pandas >= 3.1 needs numpy >= 2, and replacing numpy breaks Sage's scipy.
-          sage -pip list --format=freeze > /tmp/sage-constraints.txt
-          sage -pip install --quiet --no-cache-dir -c /tmp/sage-constraints.txt pandas seaborn
-          sage -python -c "import numpy, scipy.stats, pandas, seaborn; print('numpy', numpy.__version__, '| scipy', scipy.__version__, '| pandas', pandas.__version__, '| seaborn', seaborn.__version__)"
-          make sweeps derived data figures PYTHON="sage -python"
+          make sweeps data figures PYTHON="sage -python"
 
       - name: Upload generated artifacts
         uses: actions/upload-artifact@v7
@@ -122,6 +109,6 @@ jobs:
           files: |
             site/report.pdf
             site/data.json
-            site/data-q*.json 
-            analysis/all_size_capped_candidates.csv
-            analysis/all_unbound_candidates.csv
+            site/data-q*.json
+            build/all_size_capped_candidates.csv
+            build/all_unbound_candidates.csv

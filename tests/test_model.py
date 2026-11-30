@@ -1,4 +1,4 @@
-"""tests/model.py against tests/fixtures.json: the WOTS chain counts, SLH-DSA-128s,
+"""model/model.py against tests/fixtures.json: the WOTS chain counts, SLH-DSA-128s,
 the stateless and stateful parameter sets, the report's variants, and BGS-CC
 against the tables of its paper and the files of its search."""
 import os
@@ -7,8 +7,7 @@ import tempfile
 from fractions import Fraction
 from math import floor
 
-import model as M
-from common import FIX, missing, tuple_of
+from common import M, FIX, missing, tuple_of
 
 
 def test_wots_chain_counts():
@@ -95,7 +94,7 @@ def test_stateful_model():
 
 
 def test_variant_fixtures():
-    """Frozen values from a real `sage costs.sage` run vs the reference model."""
+    """Frozen values from a real `sage model/costs.sage` run against model/model.py."""
     for key, f in FIX['variants'].items():
         scheme, rest = key.split('|')
         h, d, k, a, w, swn = (int(x) for x in rest.split(','))
@@ -209,8 +208,8 @@ def bgs_file_rows(q_s_log2):
 
 
 def test_bgs_cover_bits():
-    """bgs_cc/, the candidates of the default budget: the file's own
-    checks, and a sample of the cover bits re-evaluated here."""
+    """The candidates of the default budget: the file's own checks, and a
+    sample of the cover bits re-evaluated here."""
     q_s_log2 = M.PARAMETERS['bgs_cc']['q_s_log2']
     if missing(M.bgs_path(q_s_log2), M.bgs_path(q_s_log2, '.json')):
         return
@@ -227,7 +226,7 @@ def test_bgs_cover_bits():
 
 def test_bgs_other_budgets():
     """The candidates of the other budgets, where there are any: the file's own
-    checks, and three configurations of each re-evaluated at its budget."""
+    checks, and three sets of each re-evaluated at its budget."""
     for q in M.bgs_budgets():
         if q == M.PARAMETERS['bgs_cc']['q_s_log2']:
             continue

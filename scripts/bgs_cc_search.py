@@ -4,22 +4,23 @@
     python3 scripts/bgs_cc_search.py [--budget Q] [--jobs N]
     python3 scripts/bgs_cc_search.py --frontier-only [--budget Q | --budget all]
 
-The search has two steps and two pairs of files, all in bgs_cc/. Step 1 depends on BGS-CC
-alone and writes q<Q>_sets.csv, the parameter sets it keeps, and q<Q>_sets.json, what was
-searched; both are in git. Step 2 depends on the hypertrees of the explorer and writes
-q<Q>_fts.csv, the sets with the hypertrees under which they are candidates, and
+The search has two steps and two pairs of files. Step 1 depends on BGS-CC alone and writes
+bgs_cc/q<Q>_sets.csv, the parameter sets it keeps, and q<Q>_sets.json, what was searched;
+both are in git. Step 2 depends on the hypertrees of the explorer and writes
+build/bgs_cc/q<Q>_fts.csv, the sets with the hypertrees under which they are candidates, and
 q<Q>_fts.json; these are generated, by make data, and not in git. Q is the log2 of the
 signatures; the default is the budget of parameters.json. The script needs numpy and nothing
-outside this repository: the sizes and costs are those of tests/model.py, and the coverage
+outside this repository: the sizes and costs are those of model/model.py, and the coverage
 bound of the paper (Ren and Yu, ePrint 2026/2502, eqs. (21) to (31)) is evaluated here in
-floats, on the exact local table of tests/model.py. docs/bgs_cc.md says what the files rest
+floats, on the exact local table of model/model.py. docs/bgs_cc.md says what the files rest
 on.
 
 The region: codes c = (first, middle x (L - 1), last) with capacities 0 to 4 and L up to 8,
-then the neighbours of the codes that matter, one step in one capacity away; K up to 8, r up
+then the neighbours of the candidates' codes, one step in one capacity away; K up to 8, r up
 to 64, u up to 12, b up to 16; h from 20 to 72 at 2^40, moved along with the budget and never
 above 72. delta is the largest threshold, of at most three set bits, that keeps the bound at
-2^-128.002 and the failure of the counter search over all signatures at 2^-64.
+or below 2^-128.002 and the failure of the counter search, over all signatures, at or below
+2^-64.
 
 1. Per code, every (K, r, u, b, h) with such a delta, below the size bound under the smallest
    hypertree and within the signing cap. Of the sets with the same height and size, those that
@@ -27,7 +28,7 @@ above 72. delta is the largest threshold, of at most three set bits, that keeps 
    that other candidate is at least as good in every metric of the explorer. Signing and
    verification count as equal within 1%.
 2. Over all codes, the candidates the explorer could show: each set under each hypertree of
-   its height (tests/model.py, bgs_hypertrees). Within a scheme and a w, a candidate stays if
+   its height (model/model.py, bgs_hypertrees). Within a scheme and a w, a candidate stays if
    no other beats it in size, KeyGen, SigGen and rho, with the average or the worst-case
    verification; SigGen and rho count as equal within --grain. A smaller size with a smaller
    rho is also a smaller SigVer, so SigVer needs no pass of its own.
@@ -57,10 +58,10 @@ for _name in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'VEC
 import numpy as np  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, 'tests'))
+sys.path.insert(0, os.path.join(ROOT, 'model'))
 import model as M  # noqa: E402
 
-OUT = os.path.join(ROOT, os.path.dirname(M.bgs_path()))    # bgs_cc/
+OUT = os.path.join(ROOT, os.path.dirname(M.bgs_sets_path()))    # bgs_cc/
 Q_S_LOG2 = M.PARAMETERS['bgs_cc']['q_s_log2']    # --budget replaces it, in the workers too
 LAMBDA = M.PARAMETERS['security_bits']
 MAX_SIZE = M.PARAMETERS['stateless']['grid']['max_size']
@@ -243,7 +244,7 @@ def code_bits(N, K):
 def set_costs(c, E, K, r, u, b, h, delta, ell_n, eta):
     """Size, signing and verification of the few-time signature, eqs. (17) to (19), for sets
     of one code and one K; ell_n and eta are code_bits(N, K). Signing is the expected value,
-    in floats; tests/model.py rounds the counter search up."""
+    in floats; model/model.py rounds the counter search up."""
     n, L = M.N, len(c) - 1
     t = 2**L
     J = t * (c[L] + 3) + sum(2**(d + 1) * c[d] for d in range(L)) - 1
@@ -573,6 +574,7 @@ def write_csv(store, rows, candidates, path):
 def write_candidates(store, rows, candidates, out, grain):
     """q<Q>_fts.csv, the candidates of step 2, and the .json beside it: what was searched
     and what was kept. Returns the counts of open_ends."""
+    os.makedirs(os.path.dirname(out), exist_ok=True)
     write_csv(store, rows, candidates, out)
     too_slow, not_searched = open_ends(store, rows)
     summary = {
@@ -629,7 +631,7 @@ def main():
     ap.add_argument('--cmax', type=int, default=4)
     ap.add_argument('--kmax', type=int, default=8)
     ap.add_argument('--refine', type=int, default=1,
-                    help='rounds of neighbours of the codes that matter, in this run')
+                    help="rounds of neighbours of the candidates' codes, in this run")
     ap.add_argument('--max-code-seconds', type=float, default=60,
                     help='leave out codes whose table is estimated to take longer')
     ap.add_argument('--grain', type=float, default=GRAIN,
@@ -640,7 +642,7 @@ def main():
     ap.add_argument('--sets', help='the sets of step 1 (default: bgs_cc/q<budget>_sets.csv)')
     ap.add_argument('--tables', default=os.path.join(OUT, 'tables.sqlite'),
                     help='the cache of the local tables')
-    ap.add_argument('--out', help='default: bgs_cc/q<budget>_fts.csv')
+    ap.add_argument('--out', help='default: build/bgs_cc/q<budget>_fts.csv')
     args = ap.parse_args()
 
     if args.frontier_only:
