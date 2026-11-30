@@ -612,8 +612,6 @@ def compute_single(scheme, q_s_log2, h, d, a, k, w, swn):
 # Scripts that load this file for its functions set COSTS_SAGE_NO_MAIN: load()
 # runs it in their namespace, where __name__ is '__main__'.
 if __name__ == "__main__" and not os.environ.get("COSTS_SAGE_NO_MAIN"):
-    import sys
-
     if len(sys.argv) > 1 and sys.argv[1] == "--table":
         q_s_filter = int(sys.argv[2]) if len(sys.argv) > 2 else None
         generate_table(q_s_filter)

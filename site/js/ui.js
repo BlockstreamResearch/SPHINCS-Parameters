@@ -4,7 +4,8 @@
 
 // Number formats
 
-// Compressions and bytes: exact up to six digits, compact above, with the exact value on hover. Returns HTML.
+// Compressions and bytes: exact up to six digits, compact above, with the exact
+// value on hover. Returns HTML.
 function fmtNum(n) {
   if (!isFinite(n)) return '—';
   n = Math.round(n);

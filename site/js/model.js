@@ -331,9 +331,9 @@ function slhMetrics(p) {
   const forsLeaves = Math.pow(2, p.a);
   const cFors = p.k * forsLeaves * C_PRF + p.k * forsLeaves * C_Th1
               + p.k * (forsLeaves - 1) * C_Th2 + Thk;
-  // A layer costs a full tree, to sign and to verify. The top tree is never
-  // rebuilt: its root is the published public key, so the signature saves one
-  // WOTS-TW verification and its h' authentication path there.
+  // Signing rebuilds one tree per layer. In the top tree it needs only the
+  // authentication path: the root is the public key, so it saves one mean
+  // WOTS-TW verification and the h' nodes above its leaf.
   const cTopSaved = wotsTwMeanSteps(p.w, 1) * C_Th1 + Thl + hp * C_Th2;
   const sg = cFors + C_Hmsg + C_PRFmsg + p.d * cMerkle - cTopSaved;
 
