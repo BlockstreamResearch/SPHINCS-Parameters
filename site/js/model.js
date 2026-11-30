@@ -523,7 +523,7 @@ function hypertreeMetrics(h, d, w, ots) {
 }
 
 // Size and costs of BGS-CC under a hypertree, for p = { h, d, w } and the
-// few-time configuration p.bgs = { K, L, r, b, u, c, E, delta }: the two parts
+// few-time parameters p.bgs = { K, L, r, b, u, c, E, delta }: the two parts
 // add up.
 function bgsMetrics(scheme, p) {
   const ht = hypertreeMetrics(p.h, p.d, p.w, BGS_SCHEMES[scheme]);

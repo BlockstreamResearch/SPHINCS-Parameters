@@ -125,10 +125,10 @@ console.log(JSON.stringify(out));
 
 
 def test_site_bgs():
-    """The BGS-CC modes of stateless.html: the page's model against
-    model/model.py on every few-time configuration of bgs_cc/ and
-    every hypertree, and the pools the page builds from site/data.json, with
-    and without the non-standard w."""
+    """The BGS-CC schemes of stateless.html: the page's model against
+    model/model.py on every set of the candidates and every hypertree, and the
+    pools the page builds from site/data.json, with and without the
+    non-standard w."""
     if missing(M.bgs_path()):
         return
     js = page_js('stateless.html')

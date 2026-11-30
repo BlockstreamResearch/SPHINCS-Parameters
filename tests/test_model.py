@@ -226,7 +226,7 @@ def test_bgs_cover_bits():
 
 def test_bgs_other_budgets():
     """The candidates of the other budgets, where there are any: the file's own
-    checks, and three configurations of each re-evaluated at its budget."""
+    checks, and three sets of each re-evaluated at its budget."""
     for q in M.bgs_budgets():
         if q == M.PARAMETERS['bgs_cc']['q_s_log2']:
             continue

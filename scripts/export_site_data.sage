@@ -133,20 +133,20 @@ for scheme in schemes:
     print("{}: {} rows of {} considered".format(scheme, len(rows), considered),
           file=sys.stderr)
 
-# BGS-CC: the few-time configurations and, per scheme, the hypertrees of their
-# heights and the candidates. A candidate is a configuration under one of the
-# hypertrees the search kept for it; the two add up. 'trees' holds, per
-# configuration, the rows of those hypertrees, and the page pairs them.
+# BGS-CC: the sets and, per scheme, the hypertrees of their heights and the
+# candidates. A candidate is a set under one of the hypertrees the search kept
+# for it; the two add up. 'trees' holds, per set, the rows of those
+# hypertrees, and the page pairs them.
 bgs_selected = [s for s in BGS_SCHEMES if s in schemes]
 
 
 def bgs_section(q_s_log2):
     """The bgs_cc section of the data of a budget."""
-    bgs_configs = bgs_fts_rows(q_s_log2)
+    bgs_sets = bgs_fts_rows(q_s_log2)
     search = bgs_search(q_s_log2)
     assert search['region']['q_s_log2'] == q_s_log2, search['region']
     fts_rows = []
-    for row in bgs_configs:
+    for row in bgs_sets:
         assert row['bits'] >= PARAMETERS['security_bits'], row
         m = compute_bgs_fts(*[row[x] for x in BGS_FTS_FIELDS])
         fts_rows.append([row[x] for x in BGS_FTS_FIELDS]
@@ -154,12 +154,12 @@ def bgs_section(q_s_log2):
     bgs_hyper = {}
     for scheme in bgs_selected:
         rows, row_of = [], {}
-        for h, d, w, swn in bgs_hypertrees(scheme, {row['h'] for row in bgs_configs}):
+        for h, d, w, swn in bgs_hypertrees(scheme, {row['h'] for row in bgs_sets}):
             m = compute_hypertree(h, d, w, swn, BGS_SCHEMES[scheme])
             row_of[int(h), int(d), int(w)] = len(rows)
             rows.append([int(h), int(d), int(w), int(swn), int(m['size']), int(m['keygen']),
                          int(m['sign']), int(m['verify']), int(m['verify_worst'])])
-        trees = [[row_of[row['h'], d, w] for d, w in row['trees'][scheme]] for row in bgs_configs]
+        trees = [[row_of[row['h'], d, w] for d, w in row['trees'][scheme]] for row in bgs_sets]
         for fts, ks in zip(fts_rows, trees):
             assert all(fts[-3] + rows[k][4] < GRID['max_size'] for k in ks), fts
         count = sum(len(ks) for ks in trees)

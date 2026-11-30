@@ -206,8 +206,8 @@ def test_data_json_stateful():
 
 
 def test_data_json_bgs():
-    """The BGS-CC tables: every few-time configuration of bgs_cc/,
-    every hypertree of both schemes and the candidates against model/model.py."""
+    """The BGS-CC tables: every set of the candidates, every hypertree of both
+    schemes and the candidates against model/model.py."""
     if missing(DATA_JSON, M.bgs_path(), M.bgs_path(ext='.json')):
         return
     d = site_data()

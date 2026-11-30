@@ -63,8 +63,8 @@ def model_values(fx):
         update(entry, M.bgs_metrics(scheme, h, *ints(dw), *fts), METRICS)
     rows = M.bgs_fts_rows()
     fx['bgs_fts_count'] = len(rows)
-    # test_bgs_cover_bits evaluates these again: six of the configurations near
-    # the target whose code is small, which keeps the test quick
+    # test_bgs_cover_bits evaluates these again: six of the sets near the
+    # target whose code is small, which keeps the test quick
     near = [r for r in rows
             if r['bits'] < 129 and M.bgs_code_size(r['c'], r['E']) * 2**len(r['c']) <= 10000]
     fx['bgs_cover_bits'] = {

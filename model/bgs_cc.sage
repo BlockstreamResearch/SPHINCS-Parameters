@@ -2,8 +2,8 @@
 """
 BGS-CC, the few-time signature of Ren and Yu (ePrint 2026/2502), in place of
 FORS under the hypertree of SPX or of W+C: sizes in bytes and costs in SHA-256
-compressions (docs/model.md, BGS-CC). The few-time configurations and their
-security come from the search (scripts/bgs_cc_search.py, bgs_cc/);
+compressions (docs/model.md, BGS-CC). The parameter sets and their security
+come from the search (scripts/bgs_cc_search.py, bgs_cc/);
 scripts/export_site_data.sage loads this file for the two BGS-CC schemes.
 
   sage model/bgs_cc.sage scheme h d w K L r b u c E delta
@@ -45,8 +45,8 @@ def bgs_code_size(c, e):
 
 def compute_bgs_fts(h, K, L, r, b, u, c, E, delta):
     """{'size': bytes, 'sign', 'verify': compressions} of the BGS-CC signature
-    of one configuration at hypertree height h; the height only sets how many
-    blocks the encoder reads (docs/model.md, BGS-CC)."""
+    of one parameter set; its height h only decides how many blocks the
+    encoder reads (docs/model.md, BGS-CC)."""
     h, K, L, r, b, u, E, delta = (Integer(x) for x in (h, K, L, r, b, u, E, delta))
     c = [Integer(x) for x in c]
     assert len(c) == L + 1 and 0 <= E <= sum(c) and 1 <= delta <= 2**32
@@ -143,10 +143,9 @@ def bgs_budgets():
 
 
 def bgs_fts_rows(q_s_log2=None):
-    """The few-time configurations of the candidates (build/bgs_cc/q<Q>_fts.csv):
-    dicts with the BGS_FTS_FIELDS, 'bits', the cover bits of the search, and
-    'trees': per scheme the (d, w) of the hypertrees the search kept for the
-    configuration."""
+    """The sets of the candidates (build/bgs_cc/q<Q>_fts.csv): dicts with the
+    BGS_FTS_FIELDS, 'bits', the cover bits of the search, and 'trees': per
+    scheme the (d, w) of the hypertrees the search kept for the set."""
     rows = []
     if not os.path.exists(os.path.join(ROOT, bgs_path(q_s_log2))):
         sys.exit(bgs_path(q_s_log2) + " is generated from the sets of the search: run python3 "
@@ -177,9 +176,8 @@ def bgs_w(scheme):
 
 
 def bgs_hypertrees(scheme, heights):
-    """(h, d, w, swn) of the stateless grid for the heights of the few-time
-    configurations: every d of the grid that divides h, and every w of the
-    scheme."""
+    """(h, d, w, swn) of the stateless grid for the heights of the sets: every
+    d of the grid that divides h, and every w of the scheme."""
     grid = PARAMETERS['stateless']['grid']
     pairs = [(w, 0 if BGS_SCHEMES[scheme] == "SPX" else SWN[w]) for w in bgs_w(scheme)]
     return [(h, d, w, swn) for w, swn in pairs for h in sorted(heights)
