@@ -49,6 +49,7 @@ def page_js(page):
 
 def run_node(js):
     if not shutil.which('node'):
+        assert not GENERATED_REQUIRED, 'node is missing'
         print('  [skip] node not available')
         return None
     p = subprocess.run(['node', '-e', js], capture_output=True, text=True,

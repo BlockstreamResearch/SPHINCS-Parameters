@@ -7,7 +7,7 @@ import tempfile
 from fractions import Fraction
 from math import floor
 
-from common import M, FIX, missing, tuple_of
+from common import M, FIX, GENERATED_REQUIRED, missing, tuple_of
 
 
 def test_wots_chain_counts():
@@ -252,6 +252,7 @@ def test_bgs_search():
     try:
         import numpy  # noqa: F401
     except ImportError:
+        assert not GENERATED_REQUIRED, 'numpy is missing'
         print('  [skip] numpy is not installed')
         return
     sys.path.insert(0, os.path.join(M.ROOT, 'scripts'))

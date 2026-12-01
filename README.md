@@ -45,5 +45,5 @@ The pages fetch the site data, so one of the two commands has to run before they
 
 - The model exists three times: `model/*.sage` generates the data, `model/model.py` serves the tests and the BGS-CC search, and `site/js/model.js` the pages. A change goes into all three, and the tests compare them.
 - `tests/fixtures.json` pins values of the model. `make fixtures` lists those that differ from the code; after an intended change, `make fixtures WRITE=1` updates them.
-- Before pushing a change to `site/`, run `make site-snapshot`: it compares the numbers the pages show with `tests/site_snapshot.json`. It needs the site data and, once, `npm install && npx playwright install chromium`. After an intended change, `make site-snapshot UPDATE=1` records the new numbers.
+- `make site-snapshot` compares the numbers the pages show with `tests/site_snapshot.json`; CI runs it on every pull request. To run it yourself, it needs the site data and, once, `npm install && npx playwright install chromium`. After an intended change, `make site-snapshot UPDATE=1` records the new numbers.
 - Run `make check-local` before pushing.

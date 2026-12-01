@@ -29,9 +29,6 @@ sweeps:
 	$(SAGE) scripts/sweep.sage --max-size 99999999 > /dev/null
 	mv candidates.csv $(CSV_UNBOUND)
 
-derived:
-	$(PYTHON) $(ANALYSIS)/min_mult_search.py
-
 data:
 	$(PYTHON) scripts/bgs_cc_search.py --frontier-only --budget all
 	$(SAGE) scripts/export_site_data.sage
