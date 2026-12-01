@@ -21,9 +21,8 @@ import datetime
 
 _DOC = __doc__   # loading stateful.sage replaces __doc__
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # see model/costs.sage
-os.environ['STATEFUL_SAGE_NO_MAIN'] = '1'   # its functions, without its CLI
 load(os.path.join(ROOT, "model", "stateful.sage"))   # and through it costs.sage and security.sage
-os.environ['BGS_CC_SAGE_NO_MAIN'] = '1'
+os.environ['BGS_CC_SAGE_NO_MAIN'] = '1'   # its functions, without its CLI
 load(os.path.join(ROOT, "model", "bgs_cc.sage"))
 
 POOL_SCHEMES = ['SPX', 'W+C', 'W+C_F+C', 'W+C_P+FP']
@@ -41,10 +40,11 @@ while i < len(_args):
         i += 2
     elif _args[i] == '--help':
         print(_DOC)
-        sys.exit(0)
+        # int(): sys.exit takes a Sage Integer for a message and exits with 1
+        sys.exit(int(0))
     else:
         print("Unknown argument: {}".format(_args[i]), file=sys.stderr)
-        sys.exit(2)
+        sys.exit(int(2))
 for s in schemes:
     assert s in ALL_SCHEMES, "unknown scheme: %s" % s
 

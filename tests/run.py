@@ -3,9 +3,9 @@
 
   python3 tests/run.py [model] [generated] [site] [sage]
 
-Without node or sage, their tests are skipped. Without the generated files
-(make generate), their tests are skipped too, or fail with GENERATED_REQUIRED=1
-as in CI.
+Without node, numpy or sage, their tests are skipped, and so are those of the
+generated files (make generate) without them. With GENERATED_REQUIRED=1, as in
+CI, only sage may be missing: the other skips fail.
 """
 import importlib
 import sys
