@@ -1,68 +1,24 @@
 """
-XMSS and XMSS-MT for 2^20 and 2^40 signatures and UXMSS, the SHRINCS stateful
-tree, with WOTS-TW and WOTS+C: sizes in bytes, costs in SHA-256 compressions and
-signer state. docs/model.md has the model, parameters.json the w set, S_wn and
-the UXMSS bounds. scripts/export_site_data.sage loads it for site/data.json.
-
-  sage model/stateful.sage [--xmss-only | --xmssmt-only | --uxmss-only] [--detail]
-  sage model/stateful.sage --csv                (the CSV instead of the tables)
-  sage model/stateful.sage --output FILE.csv    (the tables, and the CSV in FILE.csv)
+XMSS, XMSS-MT and UXMSS, the SHRINCS stateful tree, with WOTS-TW and WOTS+C:
+sizes in bytes, costs in SHA-256 compressions and signer state (docs/model.md,
+Stateful schemes). scripts/export_site_data.sage loads this file and evaluates
+it over the stateful grid of parameters.json.
 """
-import csv
-import math
 import os
-import sys
 
-_DOC = __doc__   # loading costs.sage replaces __doc__
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # see model/costs.sage
 os.environ['COSTS_SAGE_NO_MAIN'] = '1'   # its functions, without its CLI
 load(os.path.join(ROOT, "model", "costs.sage"))
-
-
-def _parse_args(argv):
-    do_csv = xmss_only = xmssmt_only = uxmss_only = show_detail = False
-    output_file = None
-    i = 1
-    while i < len(argv):
-        a = argv[i]
-        if   a == "--csv":          do_csv = True; i += 1
-        elif a == "--xmss-only":    xmss_only = True; i += 1
-        elif a == "--xmssmt-only":  xmssmt_only = True; i += 1
-        elif a == "--uxmss-only":   uxmss_only = True; i += 1
-        elif a == "--detail":       show_detail = True; i += 1
-        elif a == "--output" and i + 1 < len(argv):
-            output_file = argv[i + 1]; i += 2
-        elif a == "--help":
-            print(_DOC); sys.exit(0)
-        else:
-            print("Unknown argument: {}".format(a), file=sys.stderr); sys.exit(2)
-    return do_csv, xmss_only, xmssmt_only, uxmss_only, show_detail, output_file
 
 
 N        = hashbytes
 R_SIZE   = randomness_size
 IND_SIZE = 1   # SHRINCS indicator byte: the leaf height on the stateful path
 
-H_VALS       = [20, 40]   # XMSS and XMSS-MT for 2^20 and 2^40 signatures
-UXMSS_H_VALS = [40]       # the UXMSS bound is the size of a 2^40 stateless signature
-
 OTS_TW = "tw"
 OTS_WC = "wc"
 
-WOTS_W_VALS  = PARAMETERS['stateful']['w']
-WOTS_C_PAIRS = [(w, SWN[w]) for w in WOTS_W_VALS]
-
-PARAM_SETS = (
-    [(OTS_WC, w, swn) for w, swn in WOTS_C_PAIRS] +
-    [(OTS_TW, w, 0)   for w in WOTS_W_VALS]
-)
-
 HSF_MAX = PARAMETERS['stateful']['hsf_max']
-
-
-def ots_label(ots_type, w, swn):
-    if ots_type == OTS_WC:      return "WOTS+C(w={:3d},S={:4d})".format(w, swn)
-    return "WOTS-TW(w={:3d})".format(w)
 
 
 def counter_bytes(w):
@@ -217,27 +173,6 @@ def xmssmt_verify_C_h(h, d, w, swn, ots_type, worst_case=False):
     return float(C_Hmsg + tree_verify_C(h_prime, w, swn, ots_type, worst_case, d))
 
 
-def compute_tree_rows(scheme, h, d_values):
-    rows = []
-    for ots_type, w, swn in PARAM_SETS:
-        for d in d_values:
-            rows.append(dict(
-                scheme   = scheme,
-                h=h, q_s_log2=h, d=d, h_prime=h // d,
-                label    = ots_label(ots_type, w, swn),
-                ots_type = ots_type, w=w, swn=swn,
-                l        = wots_l(w, ots_type),
-                size     = xmssmt_size_h(h, d, w, ots_type),
-                keygen_C = xmssmt_keygen_C_h(h, d, w, ots_type),
-                sign_C   = xmssmt_sign_bds_C_h(h, d, w, swn, ots_type),
-                sign_cold_C = xmssmt_sign_cold_C_h(h, d, w, swn, ots_type),
-                state_bytes = xmssmt_state_bytes(h, d, w, ots_type),
-                verify_avg_C   = xmssmt_verify_C_h(h, d, w, swn, ots_type, worst_case=False),
-                verify_worst_C = xmssmt_verify_C_h(h, d, w, swn, ots_type, worst_case=True),
-            ))
-    return rows
-
-
 # UXMSS: a spine of height hsf with hsf + 1 leaves (docs/model.md, UXMSS)
 
 def _uxmss_idx_bytes(depth):
@@ -288,258 +223,3 @@ def uxmss_state_bytes(hsf):
 
 def uxmss_verify_C(q, hsf, w, swn, ots_type, worst_case=False):
     return float(C_Hmsg + wots_verify_C(w, swn, ots_type, worst_case) + min(q, hsf) * C_Th2)
-
-
-def compute_uxmss_rows(target_size, q_s_log2):
-    rows = []
-    for ots_type, w, swn in PARAM_SETS:
-        hsf  = find_max_hsf(w, ots_type, target_size)
-        nsig = hsf + 1
-        rows.append(dict(
-            scheme       = "UXMSS",
-            q_s_log2     = q_s_log2,
-            ref_size     = target_size,
-            label        = ots_label(ots_type, w, swn),
-            ots_type     = ots_type, w=w, swn=swn,
-            l            = wots_l(w, ots_type),
-            hsf          = hsf, nsig=nsig,
-            sz_q1        = uxmss_size(1,   hsf, w, ots_type),
-            sz_max       = uxmss_size(hsf, hsf, w, ots_type),
-            keygen_C     = uxmss_keygen_C(hsf, w, ots_type),
-            sign_q1_C    = uxmss_sign_C(1,   hsf, w, swn, ots_type),
-            sign_cold_C  = uxmss_sign_cold_C(hsf, w, swn, ots_type),
-            state_bytes  = uxmss_state_bytes(hsf),
-            verify_max_avg_C   = uxmss_verify_C(hsf, hsf, w, swn, ots_type, worst_case=False),
-            verify_max_worst_C = uxmss_verify_C(hsf, hsf, w, swn, ots_type, worst_case=True),
-        ))
-    return rows
-
-
-# CSV
-
-_CSV_HEADER = [
-    "scheme", "q_s_log2", "h_total", "d", "h_prime",
-    "ots_type", "w", "swn", "l",
-    "size_bytes",
-    "keygen_C", "sign_bds_C", "sign_cold_C", "state_bytes",
-    "verify_avg_C", "verify_worst_C",
-    "ref_size", "hsf", "num_sigs",
-    "sz_q1", "sz_max", "sign_q1_C", "verify_max_avg_C", "verify_max_worst_C",
-]
-
-
-def _fmt_f(v):
-    """A float for the CSV, empty for NaN."""
-    if isinstance(v, float) and math.isnan(v):
-        return ""
-    return "{:.6e}".format(float(v))
-
-
-def _tree_csv_row(r):
-    return [r['scheme'], r['q_s_log2'], r['h'], r['d'], r['h_prime'],
-            r['ots_type'], r['w'], r['swn'], r['l'],
-            r['size'],
-            _fmt_f(r['keygen_C']), _fmt_f(r['sign_C']),
-            _fmt_f(r['sign_cold_C']), r['state_bytes'],
-            _fmt_f(r['verify_avg_C']), _fmt_f(r['verify_worst_C']),
-            "", "", "", "", "", "", "", ""]
-
-
-def _uxmss_csv_row(r):
-    return [r['scheme'], r['q_s_log2'], "", "", "",
-            r['ots_type'], r['w'], r['swn'], r['l'],
-            "",
-            _fmt_f(r['keygen_C']), "", _fmt_f(r['sign_cold_C']), r['state_bytes'], "", "",
-            r['ref_size'], r['hsf'], r['nsig'],
-            r['sz_q1'], r['sz_max'],
-            _fmt_f(r['sign_q1_C']), _fmt_f(r['verify_max_avg_C']), _fmt_f(r['verify_max_worst_C'])]
-
-
-def write_csv(dest, xmss_by_h, xmssmt_by_h, uxmss_by_h):
-    """Writes the rows to dest (a file or sys.stdout) and returns their number."""
-    writer = csv.writer(dest)
-    writer.writerow(_CSV_HEADER)
-    total = 0
-    for by_h in (xmss_by_h, xmssmt_by_h):
-        for h in H_VALS:
-            for r in by_h.get(h, []):
-                writer.writerow(_tree_csv_row(r)); total += 1
-    for h in UXMSS_H_VALS:
-        for r in uxmss_by_h.get(h, []):
-            writer.writerow(_uxmss_csv_row(r)); total += 1
-    return total
-
-
-def save_csv_file(path, xmss_by_h, xmssmt_by_h, uxmss_by_h):
-    with open(path, 'w', newline='') as f:
-        n = write_csv(f, xmss_by_h, xmssmt_by_h, uxmss_by_h)
-    print("Saved {} data rows to {!r}".format(n, path), file=sys.stderr)
-
-
-# Tables
-
-def fmt_c(n):
-    """A compression count with a K, M, G or T suffix."""
-    if isinstance(n, float) and math.isnan(n):
-        return "—"
-    n = float(n)
-    if n >= 1e15: return "{:.2e}".format(n)
-    if n >= 1e12: return "{:.2f}T".format(n / 1e12)
-    if n >= 1e9:  return "{:.2f}G".format(n / 1e9)
-    if n >= 1e6:  return "{:.2f}M".format(n / 1e6)
-    if n >= 1e3:  return "{:.1f}K".format(n / 1e3)
-    return "{:d}".format(int(n))
-
-
-def _row(vals, cols):
-    return " ".join("{:{a}{w}}".format(str(v), a=a, w=w)
-                    for v, (_, w, a) in zip(vals, cols))
-
-
-def _hdr(cols):
-    return " ".join("{:{a}{w}}".format(h, a=a, w=w) for h, w, a in cols)
-
-
-def _sep_line(cols, char="-"):
-    return char * (sum(c[1] for c in cols) + len(cols) - 1)
-
-
-OTS_LINE = " OTS: WOTS-TW / WOTS+C  |  w ∈ {{{}}} ".format(",".join(str(w) for w in WOTS_W_VALS))
-
-
-def print_xmss_table(rows_by_h):
-    cols = [("q_s", 4, ">"), ("OTS Variant", 26, "<"), ("l", 3, ">"),
-            ("Size(B)", 7, ">"), ("Keygen(C)", 11, ">"),
-            ("Sign-BDS(C)", 11, ">"), ("Vfy-avg(C)", 10, ">"), ("Vfy-wrst(C)", 11, ">")]
-    W = sum(c[1] for c in cols) + len(cols) - 1
-    print()
-    print("="*W)
-    print(" XMSS — Single-Layer Balanced Tree ".center(W, "="))
-    print(OTS_LINE.center(W, "="))
-    print(" Auth path = h nodes (fixed per sig); Sign-BDS = bound per sig ".center(W, "="))
-    print("="*W)
-    print(_hdr(cols)); print(_sep_line(cols))
-    for h in H_VALS:
-        for r in rows_by_h.get(h, []):
-            infeas = r['keygen_C'] > 1e11
-            kg = fmt_c(r['keygen_C']) + ("*" if infeas else " ")
-            print(_row(["2^{}".format(h), r['label'], r['l'], r['size'],
-                        kg, fmt_c(r['sign_C']),
-                        fmt_c(r['verify_avg_C']), fmt_c(r['verify_worst_C'])], cols))
-        print()
-    print(_sep_line(cols))
-    print("* Keygen for h=40 requires 2^40 ≈ 1.1·10^12 WOTS keypairs — infeasible.")
-    print("  h=20 keygen ≈ 2^20 ≈ 1M WOTS keys — feasible (~seconds on modern CPU).")
-    print()
-
-
-def print_xmssmt_table(rows_by_h):
-    cols = [("q_s", 4, ">"), ("OTS Variant", 26, "<"), ("d", 2, ">"),
-            ("h'", 3, ">"), ("l", 3, ">"), ("Size(B)", 7, ">"),
-            ("Keygen(C)", 10, ">"), ("Sign-BDS(C)", 11, ">"),
-            ("Sign-cold(C)", 12, ">"), ("Vfy-avg(C)", 10, ">"), ("Vfy-wrst(C)", 11, ">")]
-    W = sum(c[1] for c in cols) + len(cols) - 1
-    print()
-    print("="*W)
-    print(" XMSS-MT — Multi-Tree Hypertree (no FORS needed; stateful) ".center(W, "="))
-    print(OTS_LINE.center(W, "="))
-    print(" Keygen builds top tree only (2^h' keys); Sign-BDS = bound per sig ".center(W, "="))
-    print("="*W)
-    print(_hdr(cols)); print(_sep_line(cols))
-    cur_label = None
-    for h in H_VALS:
-        for r in rows_by_h.get(h, []):
-            tag = "2^{}".format(h)
-            new_label = (h, r['label'])
-            if new_label != cur_label:
-                if cur_label is not None:
-                    print()
-                cur_label = new_label
-            print(_row([tag, r['label'], r['d'], r['h_prime'], r['l'], r['size'],
-                        fmt_c(r['keygen_C']), fmt_c(r['sign_C']), fmt_c(r['sign_cold_C']),
-                        fmt_c(r['verify_avg_C']), fmt_c(r['verify_worst_C'])], cols))
-    print()
-    print(_sep_line(cols))
-    print("Sign-cold: rebuild d trees per sig (worst-case). BDS: at most d·((h'-K)/2 + 1) PK evals per sig.")
-    print()
-
-
-def print_uxmss_table(rows_by_h, ref_size):
-    cols = [("OTS Variant", 26, "<"), ("l", 3, ">"),
-            ("Ref(B)", 6, ">"), ("hsf", 5, ">"), ("Sigs", 7, ">"),
-            ("Sz(q=1)", 8, ">"), ("Sz(max)", 8, ">"),
-            ("Keygen(C)", 10, ">"), ("Sign(q=1)", 9, ">"),
-            ("VfyAvg(mx)", 10, ">"), ("VfyWrst(mx)", 11, ">")]
-    W = sum(c[1] for c in cols) + len(cols) - 1
-    print()
-    print("="*W)
-    print(" SHRINCS/UXMSS — Left-leaning Stateful Tree ".center(W, "="))
-    print(OTS_LINE.center(W, "="))
-    print(" max stateful sig must be strictly < Ref ".center(W, "="))
-    print("="*W)
-    print(_hdr(cols)); print(_sep_line(cols))
-    for h in UXMSS_H_VALS:
-        for r in rows_by_h.get(h, []):
-            print(_row([r['label'], r['l'], ref_size,
-                        r['hsf'], r['nsig'], r['sz_q1'], r['sz_max'],
-                        fmt_c(r['keygen_C']), fmt_c(r['sign_q1_C']),
-                        fmt_c(r['verify_max_avg_C']), fmt_c(r['verify_max_worst_C'])], cols))
-        print()
-    print(_sep_line(cols))
-    print("Ref: the size of the report's candidate 2, (h, d, k, a, w) = (45, 5, 8, 16, 16).")
-    print("hsf = max auth-path nodes; Sigs = hsf+1; Sz(max) must be < Ref.")
-    print()
-
-
-def print_uxmss_detail(uxmss_by_h):
-    for h in UXMSS_H_VALS:
-        print("\n  --- UXMSS Per-Signature Progression (Bounded by Ref Size for 2^{} target) ---".format(h))
-        for r in uxmss_by_h.get(h, []):
-            hsf = r['hsf']
-            w, swn, ots_type = r['w'], r['swn'], r['ots_type']
-            if hsf <= 0: continue
-            print("\n  {} (l={}, hsf={}, {} sigs)".format(
-                r['label'], r['l'], hsf, hsf + 1))
-            print("  {:>6}  {:>8}  {:>12}  {:>12}  {:>12}".format(
-                "q", "Size(B)", "Sign(C)", "Vfy-avg(C)", "Vfy-wrst(C)"))
-            print("  " + "-" * 56)
-            qpts = sorted(set(filter(lambda q: 1 <= q <= hsf + 1,
-                 [1, 2, 5, 10, hsf // 4, hsf // 2, 3 * hsf // 4,
-                 max(1, hsf - 1), hsf, hsf + 1])))
-            for q in qpts:
-                sz = uxmss_size(q, hsf, w, ots_type)
-                sc = uxmss_sign_C(q, hsf, w, swn, ots_type)
-                vc_avg = uxmss_verify_C(q, hsf, w, swn, ots_type, worst_case=False)
-                vc_wrst = uxmss_verify_C(q, hsf, w, swn, ots_type, worst_case=True)
-                flag = " ← max" if q == hsf else (" ← last" if q == hsf + 1 else "")
-                print("  {:>6}  {:>8}  {:>12}  {:>12}  {:>12}{}".format(
-                    q, sz, fmt_c(sc), fmt_c(vc_avg), fmt_c(vc_wrst), flag))
-    print()
-
-
-# export_site_data.sage sets STATEFUL_SAGE_NO_MAIN: load() runs this file with
-# __name__ == '__main__'.
-if __name__ == "__main__" and not os.environ.get("STATEFUL_SAGE_NO_MAIN"):
-    do_csv, xmss_only, xmssmt_only, uxmss_only, show_detail, output_file = _parse_args(sys.argv)
-    ref_size = PARAMETERS['stateful']['uxmss_ref_size']
-
-    xmss_by_h   = {h: compute_tree_rows("XMSS", h, [1]) for h in H_VALS}
-    xmssmt_by_h = {h: compute_tree_rows("XMSS-MT", h, [d for d in range(2, h + 1) if h % d == 0])
-                   for h in H_VALS}
-    uxmss_by_h  = {h: compute_uxmss_rows(ref_size, h) for h in UXMSS_H_VALS}
-
-    if do_csv:
-        write_csv(sys.stdout, xmss_by_h, xmssmt_by_h, uxmss_by_h)
-
-    if output_file:
-        save_csv_file(output_file, xmss_by_h, xmssmt_by_h, uxmss_by_h)
-
-    if not do_csv:
-        if not xmssmt_only and not uxmss_only:
-            print_xmss_table(xmss_by_h)
-        if not xmss_only and not uxmss_only:
-            print_xmssmt_table(xmssmt_by_h)
-        if not xmss_only and not xmssmt_only:
-            print_uxmss_table(uxmss_by_h, ref_size)
-        if show_detail and not xmss_only and not xmssmt_only:
-            print_uxmss_detail(uxmss_by_h)

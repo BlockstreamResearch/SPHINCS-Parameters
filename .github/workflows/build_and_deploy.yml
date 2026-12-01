@@ -97,10 +97,13 @@ jobs:
       - name: Place PDF into the site
         run: cp document/main.pdf site/report.pdf
 
+      - name: Collect the pages
+        run: mkdir _pages && cp -r site _pages/site   # only site/, at the same /site/ URLs
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
         with:
-          path: .   # whole tree, preserving the /site/... URL structure
+          path: _pages
 
       - name: Deploy to GitHub Pages
         id: deployment
