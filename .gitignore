@@ -9,7 +9,6 @@ node_modules/
 bgs_cc/tables.sqlite
 
 # make generate
-candidates.csv
 site/data.json
 site/data-q*.json
 build/

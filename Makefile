@@ -24,10 +24,8 @@ generate: sweeps data figures test
 
 sweeps:
 	mkdir -p $(BUILD)
-	$(SAGE) scripts/sweep.sage > /dev/null
-	mv candidates.csv $(CSV_CAPPED)
-	$(SAGE) scripts/sweep.sage --max-size 99999999 > /dev/null
-	mv candidates.csv $(CSV_UNBOUND)
+	$(SAGE) scripts/sweep.sage --out $(CSV_CAPPED)
+	$(SAGE) scripts/sweep.sage --out $(CSV_UNBOUND) --max-size 99999999
 
 data:
 	$(PYTHON) scripts/bgs_cc_search.py --frontier-only --budget all
