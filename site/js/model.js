@@ -794,6 +794,46 @@ function binomialRows(nMax, p) {
   return rows;
 }
 
+// Center the shared address distribution at its binomial mode, as in
+// model.py. Bucket rows are generated on demand to bound the browser's memory.
+function bgsCenteredLoads(qLog2, h, b, limit = 160) {
+  if (!Number.isInteger(qLog2) || !Number.isInteger(h) || !Number.isInteger(b)) return null;
+  if (h <= 0 || b <= 0 || qLog2 - h <= 5) return null;
+  const n = 2 ** qLog2, den = 2 ** h, mean = n / den;
+  const t = 174 * Math.LN2;
+  const radius = Math.ceil(Math.sqrt(2 * mean * t) + 2 * t / 3);
+  const lo = Math.max(0, mean - radius), hi = Math.min(n, mean + radius);
+  const bucketDen = 2 ** b;
+  if (!(hi - lo <= 16384 && hi < limit * bucketDen)) return null;
+
+  function bucketRow(a) {
+    const row = new Float64Array(limit + 1);
+    row[0] = Math.exp(a * Math.log1p(-1 / bucketDen));
+    for (let k = 1; k <= Math.min(a, limit); k++) {
+      row[k] = row[k - 1] * (a - k + 1) / (k * (bucketDen - 1));
+    }
+    return row;
+  }
+
+  // Above the mode, the adjacent PMF ratios decrease. Using the highest
+  // retained address count bounds the omitted bucket mass for every row.
+  let bucketTail = 0;
+  if (hi > limit) {
+    const first = bucketRow(hi)[limit] * (hi - limit) / ((limit + 1) * (bucketDen - 1));
+    const ratio = (hi - limit - 1) / ((limit + 2) * (bucketDen - 1));
+    bucketTail = first / (1 - ratio);
+    if (bucketTail > 2 ** -172) return null;
+  }
+
+  // With power-of-two n and den > 1, the integral mean is also the mode.
+  const weights = new Float64Array(hi - lo + 1);
+  weights[mean - lo] = 1;
+  for (let a = mean; a > lo; a--) weights[a - 1 - lo] = weights[a - lo] * (a * (den - 1) / (n - a + 1));
+  for (let a = mean; a < hi; a++) weights[a + 1 - lo] = weights[a - lo] * ((n - a) / ((a + 1) * (den - 1)));
+  const mass = weights.reduce((sum, w) => sum + w, 0);
+  return { lo, weights, mass, bucketRow, bucketTail, limit, addressTail: 2 ** -173 };
+}
+
 // The probability that a counter of the encoder is accepted, for g = { K, r,
 // c, E, delta }: delta of the 2^32 values, and a codeword choice below N^(r K)
 // of the power of two above it.
@@ -824,7 +864,12 @@ function bgsCoverBits(g, q_s_log2, f) {
     return Math.min(0, logChoose[q + 1] - x * (q + 1) * Math.LN2);
   };
   let qMax = 8;
-  while (qMax < 160 && logTail(qMax) > -170 * Math.LN2) qMax++;
+  const loads = K > 1 ? bgsCenteredLoads(q_s_log2, h, b) : null;
+  if (loads) {
+    qMax = loads.limit;
+  } else {
+    while (qMax < 160 && logTail(qMax) > -170 * Math.LN2) qMax++;
+  }
   const logPmf = q => logChoose[q] - x * q * Math.LN2 + (q_s - q) * Math.log1p(-Math.pow(2, -x));
 
   const inOwner = binomialRows(qMax, Math.pow(2, -L));    // of n signatures, those at one leaf
@@ -856,6 +901,16 @@ function bgsCoverBits(g, q_s_log2, f) {
     let sum = 0;
     for (let j = 1; j <= q; j++) sum += inFirst[q][j] * vec[j];
     cover.push(sum);
+  }
+  if (loads) {
+    let total = loads.addressTail;
+    for (let i = 0; i < loads.weights.length; i++) {
+      const row = loads.bucketRow(loads.lo + i);
+      let bucket = loads.bucketTail;
+      for (let j = 1; j <= qMax; j++) bucket += row[j] * cover[j];
+      total += (loads.weights[i] / loads.mass) * Math.min(1, bucket) ** K;
+    }
+    return -Math.log2(bgsAcceptance(g) * Math.min(1, total));
   }
   let perInstance = cover;
   if (K > 1) {                                // bucket thinning, eq. (27), then K coordinates

@@ -242,11 +242,54 @@ def test_bgs_other_budgets():
             assert abs(here - r['bits']) < 6e-4, (q, r, here)
 
 
+def test_bgs_centered_cover():
+    """The shared address count survives bucket thinning in both coordinates."""
+    from math import fsum, isclose
+
+    q, h, b = 40, 30, 6
+    n = 1 << q
+    pa, pb = 2.0**-h, 2.0**-b
+    weights, rows, address_tail, bucket_tail = M.centered_loads(q, h, b)
+    means = [fsum(k * p for k, p in enumerate(row)) for row in rows]
+    joint = fsum(w * mean**2 for w, mean in zip(weights, means))
+    # For A ~ Bin(n, pa), the two bucket loads have independent conditional
+    # means A*pb, hence E[B1*B2] = E[A^2]*pb^2.
+    assert isclose(fsum(w*m for w, m in zip(weights, means)), n*pa*pb, rel_tol=1e-12)
+    assert isclose(joint, ((n*pa)**2 + n*pa*(1-pa)) * pb**2, rel_tol=1e-12)
+    assert max(address_tail, bucket_tail) <= 2.0**-172
+    assert M.centered_loads(h + 5, h, b) is None
+    assert M.centered_loads(q - 0.5, h, b) is None
+    # Independently enclosed with integer, outward-rounded probabilities.
+    bits = M.bgs_cover_bits(h, 2, 4, 11, b, 3, (1, 2, 2, 1, 2), 4, 28672, q)
+    assert 128.13008677 < bits < 128.13008679, bits
+
+
+def check_high_mean_replacements(S, code, caps, q, missing, ints, floats):
+    """The saved sets predate centered thinning. A historical high-load K=1
+    row can leave the frontier when a newly eligible K>1 row wins under the
+    search's actual signing/verification grain and tie-breaks."""
+    import numpy as np
+    c, E = code
+    _, _, _, single_i, single_f, _ = S.code_sets((c, E, None, (caps, 1)))
+    singles = {tuple(i): f for i, f in zip(single_i, single_f)}
+    for key, bits in missing:
+        K, _, _, _, h, _ = key
+        assert K == 1 and q - h > 5, (q, code, key)
+        old = singles[key]
+        assert round(float(old[3]), 3) == bits, (q, code, key, old[3], bits)
+        peers = floats[(ints[:, 0] > 1) & (ints[:, 4] == h) & (floats[:, 0] == old[0])]
+        assert len(peers) and np.all(peers[:, 3] >= S.LAMBDA + S.MARGIN), (q, code, key)
+        costs = np.vstack((peers, old))
+        kept = S.staircase(np.full(len(costs), h), costs[:, 0], costs[:, 1], costs[:, 2])
+        assert len(peers) not in kept, (q, code, key, 'historical row still on the frontier')
+
+
 def test_bgs_search():
     """scripts/bgs_cc_search.py against its files. Step 1, at the default budget and the
     two outermost: for the code with the most sets in git among those with a quick table,
-    once without chains and once with, it finds every set the file has of that code, with
-    the file's delta and cover bits. The sets of the default budget are as step 1 leaves
+    once without chains and once with, it reproduces the saved delta and cover bits.
+    A historical high-load K=1 row may be displaced by newly feasible K>1 rows.
+    The sets of the default budget are as step 1 leaves
     them: in its order, none dropped for another. Step 2 on them gives the generated
     candidates byte for byte, so those are the candidates of the current costs."""
     try:
@@ -273,9 +316,28 @@ def test_bgs_search():
                                                                   region['kmax'])))
             found = {tuple(int(x) for x in i): round(float(f[3]), 3)
                      for i, f in zip(ints, floats)}
+            displaced = []
             for r in by_code[(c, E)]:
                 key = (r['K'], r['r'], r['u'], r['b'], r['h'], r['delta'])
-                assert found.get(key) == r['bits'], (q, c, E, key, found.get(key), r['bits'])
+                if key in found:
+                    assert found[key] == r['bits'], (q, c, E, key, found[key], r['bits'])
+                else:
+                    displaced.append((key, r['bits']))
+            if displaced:
+                check_high_mean_replacements(S, (c, E), 2.0**region['sign_cap'], q,
+                                             displaced, ints, floats)
+    # This feasible two-coordinate row was excluded by the uncentered address
+    # tail. Check the actual retained row and the separate per-set checker.
+    import bgs_cc_check as checker
+    c, E = (1, 2, 2, 1, 2), 4
+    cfg = dict(zip(M.BGS_FTS_FIELDS, (30, 2, 4, 11, 6, 3, c, E, 28672)))
+    S.set_budget(40)
+    _, _, _, ints, floats, _ = S.code_sets((c, E, None, (2.0**27, 2)))
+    matches = (ints == (2, 11, 3, 6, 30, 28672)).all(axis=1)
+    assert matches.sum() == 1
+    assert 128.13008677 < floats[matches, 3].item() < 128.13008679
+    assert 128.13008677 < checker.cover_bits(cfg, checker.Code(c, E), 2**40) < 128.13008679
+    S.set_budget(default)
     # reading the sets also compares the costs of the search with those the sets were kept under
     store = S.Store(os.path.join(M.ROOT, M.bgs_sets_path(default)), None)
     keep = S.staircase(store.I[:, 4], store.F[:, 0], store.F[:, 1], store.F[:, 2])

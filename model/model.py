@@ -12,7 +12,7 @@ import os
 import sys
 from fractions import Fraction
 from functools import lru_cache
-from math import ceil, comb, exp, floor, lgamma, log, log1p, log2
+from math import ceil, comb, exp, floor, fsum, lgamma, log, log1p, log2, sqrt
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 sys.path.insert(0, os.path.join(ROOT, 'third_party'))
@@ -672,6 +672,60 @@ def _binomial_rows(n_max, p):
     return rows
 
 
+def centered_loads(q_s_log2, h, b, limit=160):
+    """Conditional bucket loads for the K > 1 high-mean address calculation.
+
+    Return address weights, bucket probabilities, and upper bounds on the two
+    omitted tails. An unsupported window uses the original conservative bound.
+    Independent coordinates share the address count and thin it separately.
+    """
+    if h <= 0 or b <= 0 or q_s_log2 - h <= 5:
+        return None
+    if any(int(v) != v for v in (q_s_log2, h, b)):
+        return None
+    n, den, bucket_den = (1 << int(v) for v in (q_s_log2, h, b))
+    mean = n // den
+    # Bernstein's binomial upper tail at offset sqrt(2*mean*t) + 2*t/3
+    # and the lower tail at offset sqrt(2*mean*t) are each <= exp(-t).
+    t = 174 * log(2)
+    radius = ceil(sqrt(2 * mean * t) + 2 * t / 3)
+    lo, hi = max(0, mean - radius), min(n, mean + radius)
+    if hi - lo > 16384 or hi >= limit * bucket_den:
+        return None
+
+    def bucket_row(a):
+        # hi bounds the conditional mean. Starting at zero remains well
+        # scaled on this path, including for probabilities below 2^-172.
+        row = [exp(a * log1p(-1 / bucket_den))]
+        for k in range(1, min(a, limit) + 1):
+            row.append(row[-1] * (a - k + 1) / (k * (bucket_den - 1)))
+        return row + [0.0] * (limit + 1 - len(row))
+
+    # Once above the mode, adjacent PMF ratios decrease. Stochastic
+    # monotonicity in a makes the tail at hi an upper bound for every row.
+    bucket_tail = 0.0
+    if hi > limit:
+        first = bucket_row(hi)[-1] * (hi - limit) / ((limit + 1) * (bucket_den - 1))
+        ratio = (hi - limit - 1) / ((limit + 2) * (bucket_den - 1))
+        bucket_tail = first / (1 - ratio)
+        if bucket_tail > 2.0**-172:
+            return None
+
+    # Work relative to the mode to avoid underflow and the cancellation in
+    # log Gamma(n+1) - log Gamma(n-k+1) when n is a cryptographic use quota.
+    mode = (n + 1) // den
+    weights = [1.0] * (hi - lo + 1)
+    for a in range(mode, lo, -1):
+        weights[a - 1 - lo] = weights[a - lo] * (a * (den - 1) / (n - a + 1))
+    for a in range(mode, hi):
+        weights[a + 1 - lo] = weights[a - lo] * ((n - a) / ((a + 1) * (den - 1)))
+    mass = fsum(weights)
+    # Conditioning on the retained band overestimates its contribution when
+    # used at full mass. Charge the entire discarded probability separately.
+    return ([w / mass for w in weights],
+            [bucket_row(a) for a in range(lo, hi + 1)], 2.0**-173, bucket_tail)
+
+
 def bgs_acceptance(K, r, c, E, delta):
     """The probability that a counter of the encoder is accepted: delta of the
     2^32 values, and a codeword choice below N^(r K) of the power of two above
@@ -707,9 +761,14 @@ def bgs_cover_bits(h, K, L, r, b, u, c, E, delta, q_s_log2, m_cut=24):
     def log_tail(q):                            # Pr[more than q], eq. (31)
         return min(0.0, log_choose(q + 1) - x * (q + 1) * log(2))
 
-    q_max = 8
-    while q_max < 160 and log_tail(q_max) > -170 * log(2):
-        q_max += 1
+    loads = centered_loads(q_s_log2, h, b) if K > 1 else None
+    if loads is None:
+        q_max = 8
+        while q_max < 160 and log_tail(q_max) > -170 * log(2):
+            q_max += 1
+    else:
+        address_prob, bucket_rows, address_tail, bucket_tail = loads
+        q_max = len(bucket_rows[0]) - 1
     in_owner = _binomial_rows(q_max, 1 / t)     # of n signatures, those at one leaf
     in_first = _binomial_rows(q_max, 1 / 2**u)  # ... those at one initial owner
     cover = [0.0]                               # cover[q] = C(q), Lemma 1
@@ -731,6 +790,13 @@ def bgs_cover_bits(h, K, L, r, b, u, c, E, delta, q_s_log2, m_cut=24):
             vec = [0.0] + [sum(step[j][j2] * vec[j2] for j2 in range(1, q + 1))
                            for j in range(1, q + 1)]
         cover.append(sum(in_first[q][j] * vec[j] for j in range(1, q + 1)))
+    if loads is not None:
+        # All K coordinates share this address load. Charge the omitted
+        # bucket mass before the Kth power, then average across addresses.
+        total = address_tail + fsum(
+            pa * min(1.0, bucket_tail + fsum(pb * cq for pb, cq in zip(row, cover)))**K
+            for pa, row in zip(address_prob, bucket_rows))
+        return -log2(bgs_acceptance(K, r, c, E, delta) * min(1.0, total))
     if K == 1:
         per_instance = cover
     else:                                       # bucket thinning, eq. (27), then K coordinates

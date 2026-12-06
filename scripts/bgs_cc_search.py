@@ -71,7 +71,7 @@ MIN_HYPERTREE = lambda h: M.N * (1 + h + 2 * 16)   # noqa: E731
 # The region and the tolerances
 R_MAX, U_MAX, B_MAX = 64, 12, 16
 H_REGION, REGION_Q, H_MAX = (20, 72), 40, 72    # the heights at 2^40; none above 72 at any budget
-Q_MAX = 160     # signatures at one instance that are summed; more of them fall under eq. (31)
+Q_MAX = 160     # maximum bucket load tabulated; also the address cutoff on the fallback path
 M_CUT = 24      # the local table is exact up to this many signatures at a tree, and 1 above
 MARGIN = 0.002  # cover bits asked for above the target, so that a rigorous evaluation agrees
 EXHAUSTION_BITS = 64    # the counter search fails over all signatures with at most 2^-this, eq. (20)
@@ -258,6 +258,32 @@ def set_costs(c, E, K, r, u, b, h, delta, ell_n, eta):
     return size, sign, verify
 
 
+def centered_scores(C, heights, sign_cap, minimum_graph, kmax):
+    """Tighten the address-tail bound where conditional buckets fit Q_MAX.
+
+    Compute one matrix of single-coordinate probabilities per (h, b); discard
+    it after taking the Kth powers, rather than retaining a large band per K.
+    """
+    scores = {}
+    for b in range(1, B_MAX + 1):
+        max_k = min(kmax, int(sign_cap // ((1 << b) * minimum_graph)))
+        if max_k < 2:
+            break
+        for column, h in enumerate(heights):
+            loads = M.centered_loads(Q_S_LOG2, int(h), b, Q_MAX)
+            if loads is None:
+                continue
+            address, buckets, address_tail, bucket_tail = loads
+            covered = np.minimum(1.0, C @ np.asarray(buckets).T + bucket_tail)
+            address = np.asarray(address)
+            power = covered
+            for K in range(2, max_k + 1):
+                power = power * covered
+                score = np.minimum(1.0, power @ address + address_tail)
+                scores.setdefault((K, b), []).append((column, score))
+    return scores
+
+
 def code_sets(task):
     """Step 1 for one code. Returns (c, E, the table if new, ints, floats, counts): the ints
     are (K, r, u, b, h, delta), the floats (size, signing, verification, cover bits), the
@@ -302,6 +328,7 @@ def code_sets(task):
             emit(1, r, u, np.full(len(r), b), x - b, delta[r, u, x], tau[r, u, x], raw[r, u, x],
                  ell_n, eta)
         # K > 1: the buckets thin each coordinate, eq. (27); the K coordinates share the address
+        centered = centered_scores(C, heights, sign_cap, G0[2, 0], kmax)
         thinned, power = {}, {}                  # per b: C over the buckets of one coordinate,
         for K in range(2, kmax + 1):             # and its K-th power, built up as K grows
             ell_n, eta = code_bits(N, K)
@@ -313,6 +340,8 @@ def code_sets(task):
                     thinned[b] = power[b] = C @ binomial(2**b).T
                 power[b] = power[b] * thinned[b]
                 raw = power[b] @ W[heights].T + tail[heights]
+                for column, score in centered.get((K, b), ()):
+                    raw[..., column] = score
                 delta, tau = solve_delta(raw, eta[:, None, None])
                 delta[:2] = 0
                 r, u, hi = np.nonzero(delta)
