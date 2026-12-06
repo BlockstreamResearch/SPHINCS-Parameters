@@ -211,6 +211,7 @@ def test_site_bgs_candidate():
     searched = [(list(M.bgs_key(key)), q40) for key in FIX['bgs_cover_bits']]
     # off the searches: other budgets, few leaves, buckets, several coordinates, no chains
     others = [([63] + paper, 64), ([63] + paper, 20), ([40] + paper, 40), ([10] + paper, 40),
+              ([30, 2, 4, 11, 6, 3, [1, 2, 2, 1, 2], 4, 28672], 40),  # 1024 visits per address
               ([40, 3, 2, 12, 5, 0, [1, 1, 2], 2, 4096], 40), ([44, 8, 1, 30, 2, 2, [0, 1], 1, 1], 44),
               ([40, 1, 1, 2, 0, 0, [0, 0], 0, 2**32], 40), ([60, 2, 4, 20, 0, 6, [0, 0, 0, 0, 0], 0, 2**31], 60),
               ([36, 64, 5, 256, 3, 3, [3, 3, 3, 3, 3, 6], 8, 77], 36)]

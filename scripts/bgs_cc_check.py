@@ -4,8 +4,8 @@ again and compares it with the file's cover_bits. The local table of each code
 is the exact one of model/model.py; the sums after it are those of its
 bgs_cover_bits, with numpy, and what depends on the code alone is computed once
 for all the sets of the code, of every budget asked for.
-scripts/bgs_cc_search.py sums differently, over its whole region at once, so
-the two share the local table and nothing else.
+scripts/bgs_cc_search.py sums over its whole region at once. The two reuse the
+same local table and the centered address and bucket loads for high-mean sets.
 
     python3 scripts/bgs_cc_check.py [jobs [codes]] [--budget Q | --budget all]
 
@@ -85,18 +85,31 @@ def cover_bits(cfg, code, q_s):
     def log_tail(q):
         return min(0.0, log_choose(q + 1) - x * (q + 1) * log(2))
 
-    q_max = 8
-    while q_max < Q_TOP and log_tail(q_max) > -170 * log(2):
-        q_max += 1
+    loads = None
+    if K > 1 and q_s > 0:
+        exponent = int(q_s).bit_length() - 1
+        if exponent >= 0 and q_s == 2**exponent:
+            loads = M.centered_loads(exponent, h, b, Q_TOP)
+    if loads is None:
+        q_max = 8
+        while q_max < Q_TOP and log_tail(q_max) > -170 * log(2):
+            q_max += 1
+    else:
+        q_max = Q_TOP
     first = binom(2**u)
     cover = np.zeros(q_max + 1)
     for q in range(1, q_max + 1):
         cover[q] = first[q, :q + 1] @ code.reach(q, r)
-    if K > 1:
-        cover = (binom(2**b)[:q_max + 1, :q_max + 1] @ cover) ** K
-    pmf = np.array([0.0] + [exp(log_choose(q) - x * q * log(2) + (q_s - q) * log1p(-2.0**-x))
-                            for q in range(1, q_max + 1)])
-    total = exp(log_tail(q_max)) + pmf @ cover
+    if loads is not None:
+        weights, rows, address_tail, bucket_tail = loads
+        conditional = np.minimum(1.0, np.asarray(rows) @ cover + bucket_tail)
+        total = min(1.0, address_tail + np.asarray(weights) @ (conditional ** K))
+    else:
+        if K > 1:
+            cover = (binom(2**b)[:q_max + 1, :q_max + 1] @ cover) ** K
+        pmf = np.array([0.0] + [exp(log_choose(q) - x * q * log(2) + (q_s - q) * log1p(-2.0**-x))
+                                for q in range(1, q_max + 1)])
+        total = exp(log_tail(q_max)) + pmf @ cover
     words = M.bgs_code_size(c, E)**(r * K)
     accept = (delta / 2**32) * words / 2**((words - 1).bit_length())
     return -log2(accept * total)

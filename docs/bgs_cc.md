@@ -82,7 +82,9 @@ supports.
 The local tables of the codes are cached in `bgs_cc/tables.sqlite`, not in git; they do not
 depend on the budget, so the budgets share them. A further run of the script takes up the sets
 and the codes done from `q<Q>_sets.csv` and `q<Q>_sets.json`, and searches one more round of
-neighbours.
+neighbours. The tracked files predate the centered address calculation for K > 1. To search
+previously completed codes with that calculation, pass fresh paths for both `--sets` and `--out`.
+The local tables can be reused.
 
 ## Where the files come from
 
@@ -113,8 +115,10 @@ sets in the same order, and the sizes and costs computed from them equal the sto
 bit. Step 2 on them gives the candidate files of 28 November byte for byte, with numpy 1.26 and
 with numpy 2.
 
-`tests/test_model.py` keeps a part of these checks: at three budgets, step 1 has to find every
-set `q<Q>_sets.csv` has of two codes, with the file's delta and cover bits. It also runs step 2
+`tests/test_model.py` checks two codes at three budgets. Step 1 must reproduce each saved set's
+delta and cover bits. A historical high-load K = 1 set may leave the frontier if its original
+score still agrees and a newly eligible K > 1 set at the same height and size displaces it under
+the search's signing and verification rules. The test also runs step 2
 at the default budget and compares the result with the generated candidates, so candidates
 generated under other hypertree costs do not pass.
 
@@ -143,5 +147,6 @@ generated under other hypertree costs do not pass.
   of the 1,180,435 sets of the eleven files, each at its own budget, was within 0.0005 bits of its
   `cover_bits`, the rounding of the file, and the lowest at 128.0020 bits. So the sets that a
   change of the hypertree costs turns into candidates have been through it already. The search
-  and this evaluation share the local table of a code and nothing after it.
+  and scalar evaluations now also share the centered load probabilities for the high-mean case
+  ([model.md](model.md)).
 - The bound is the coverage model of the paper, a preprint.

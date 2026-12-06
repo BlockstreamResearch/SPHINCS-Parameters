@@ -215,7 +215,15 @@ accepted and that earlier signatures already disclosed every value it must open.
 2^−128.002, and evaluates it in floats over its whole region at once. `model/model.py` evaluates
 the bound set by set, for the paper's Table 6 and for a sample of the sets, and
 `scripts/bgs_cc_check.py` does so for every set of a file. The two evaluations share the local
-table of a code, eqs. (21) to (24), and nothing after it.
+table of a code, eqs. (21) to (24), and the centered load probabilities described below.
+
+For K > 1 each coordinate has its own bucket at the same address. When the mean address load
+2^(Q − h) exceeds 32, a sum starting at zero and stopping at 160 can miss almost all its mass.
+Where the address band and conditional bucket loads fit the computational limits, both evaluators
+center the address sum at its binomial mode. For each address count they average over the bucket
+load, add a bound on the omitted bucket mass, and then take the Kth power. They average those
+powers over the address band and add its omitted tail once. Other ranges retain the previous
+bound. These evaluations use floating-point arithmetic.
 
 The stateless page evaluates the same bound for a BGS-CC candidate of your own, at the budget of
 its slider (`site/js/model.js`, tested against `model/model.py`). It also notes when the counter
