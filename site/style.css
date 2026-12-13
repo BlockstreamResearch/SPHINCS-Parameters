@@ -367,6 +367,9 @@ input[type="range"] { width: 100%; margin-inline: 0; accent-color: var(--accent)
   margin: 0 0 4px;
 }
 .winner-distance { color: var(--text-soft); font-size: 12px; margin: 0; }
+#winner > details, #winner > .winner-distance { margin-top: 16px; }
+#winner summary { cursor: pointer; color: var(--accent); }
+#winner details[open] summary { margin-bottom: 12px; }
 
 table.metrics {
   width: 100%;

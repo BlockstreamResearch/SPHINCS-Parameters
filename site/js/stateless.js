@@ -475,24 +475,35 @@ function comparisonTable(c, column) {
     </table>`;
 }
 
-function renderWinner(winner) {
+function candidateComparison(c, column) {
+  const d = distanceOf(c, state.W);
+  return `
+<div class="winner-grid">
+  <div>
+    <p class="winner-tuple">${tupleText(c)}</p>
+    ${c.bgs ? `<p class="winner-distance">BGS-CC: ${bgsText(c.bgs)}</p>` : ''}
+    <p class="winner-distance">Distance: <strong>${d.toFixed(4)}</strong></p>
+    ${c.swn ? `<p class="winner-distance">S<sub>wn</sub> = ${c.swn}${c.mmax ? ` · m<sub>max</sub> = ${c.mmax}` : ''}</p>` : ''}
+  </div>
+  <div>${comparisonTable(c, column)}</div>
+</div>
+  `;
+}
+
+function renderWinner(winner, smallest) {
   const el = document.getElementById('winner');
   if (!winner) {
     el.innerHTML = '<div class="empty-state">No candidate is within all bounds. Relax one.</div>';
     return;
   }
-  const d = distanceOf(winner, state.W);
-  el.innerHTML = `
-<div class="winner-grid">
-  <div>
-    <p class="winner-tuple">${tupleText(winner)}</p>
-    ${winner.bgs ? `<p class="winner-distance">BGS-CC: ${bgsText(winner.bgs)}</p>` : ''}
-    <p class="winner-distance">Distance: <strong>${d.toFixed(4)}</strong></p>
-    ${winner.swn ? `<p class="winner-distance">S<sub>wn</sub> = ${winner.swn}${winner.mmax ? ` · m<sub>max</sub> = ${winner.mmax}` : ''}</p>` : ''}
-  </div>
-  <div>${comparisonTable(winner, 'Winner')}</div>
-</div>
-  `;
+  const open = el.querySelector('details[open]') ? ' open' : '';
+  const minimum = smallest.size === winner.size
+    ? '<p class="winner-distance">Also the smallest signature within bounds.</p>'
+    : `<details${open}>
+        <summary>Smallest signature within bounds · ${fmtNum(smallest.size)} B</summary>
+        ${candidateComparison(smallest, 'Smallest')}
+      </details>`;
+  el.innerHTML = candidateComparison(winner, 'Winner') + minimum;
 }
 
 // Filters, ranks and redraws after any change of the bounds, weights or pool.
@@ -505,19 +516,26 @@ function update() {
   renderFunnel(stepCounts);
   state.lastRanges = ratioRanges(survivors.map(ratiosOf));
   let winner = null;
+  let smallest = null;
   if (survivors.length > 0) {
-    winner = survivors[0];
+    winner = smallest = survivors[0];
     let bestD = distanceOf(winner, state.W);
+    let smallestD = bestD;
     for (let i = 1; i < survivors.length; i++) {
-      const d = distanceOf(survivors[i], state.W);
-      if (d < bestD) { bestD = d; winner = survivors[i]; }
+      const c = survivors[i];
+      const d = distanceOf(c, state.W);
+      if (d < bestD) { bestD = d; winner = c; }
+      if (c.size < smallest.size || (c.size === smallest.size && d < smallestD)) {
+        smallest = c;
+        smallestD = d;
+      }
     }
   }
   state.lastEliminatedAt = eliminatedAt;
   state.lastSurvivors = survivors;
   state.lastWinner = winner;
   renderScatter(eliminatedAt, survivors, winner);
-  renderWinner(winner);
+  renderWinner(winner, smallest);
   scheduleHashWrite();
 }
 
